@@ -1,0 +1,21 @@
+# Python cache files (created automatically when Python runs your code)
+__pycache__/
+*.pyc
+
+# Virtual environment folder
+venv/
+.venv/
+
+# Files the program creates when it runs (we can rebuild them at any time)
+*.db
+data/processed/*
+!data/processed/.gitkeep
+outputs/*
+!outputs/.gitkeep
+*.log
+
+# Editor and system files
+.vscode/
+.idea/
+.DS_Store
+.ipynb_checkpoints/
