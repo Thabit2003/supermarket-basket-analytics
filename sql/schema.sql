@@ -74,8 +74,12 @@ CREATE TABLE IF NOT EXISTS basket_items (
 -- Indexes: make searches by member, date, item and category fast.
 -- Without an index SQLite reads every row; with one it jumps straight
 -- to the matching rows.
+--
+-- There is no separate index on transactions (member_id). The UNIQUE
+-- (member_id, purchase_date) rule above already creates an index that
+-- starts with member_id, and SQLite uses it for searches by member. A
+-- second index would only slow down inserts.
 -- ---------------------------------------------------------------------
-CREATE INDEX IF NOT EXISTS idx_transactions_member ON transactions (member_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_date   ON transactions (purchase_date);
 CREATE INDEX IF NOT EXISTS idx_basket_items_item   ON basket_items (item_id);
 CREATE INDEX IF NOT EXISTS idx_items_category      ON items (category_id);
