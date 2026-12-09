@@ -128,6 +128,23 @@ class TestLoading(DatabaseTestCase):
         ).fetchone()
         self.assertEqual(row[0], "dairy and eggs")
 
+    def test_quantity_is_stored(self):
+        record = make_record(item="whole milk")
+        record["Quantity"] = 3
+        self.db.load_records([record], self.mapper)
+        row = self.db.connection.execute("SELECT quantity FROM basket_items").fetchone()
+        self.assertEqual(row[0], 3)
+
+    def test_a_record_without_a_quantity_counts_as_one(self):
+        self.db.load_records([make_record()], self.mapper)
+        row = self.db.connection.execute("SELECT quantity FROM basket_items").fetchone()
+        self.assertEqual(row[0], 1)
+
+    def test_a_quantity_below_one_is_refused_by_the_database(self):
+        self.db.load_records([make_record()], self.mapper)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.connection.execute("UPDATE basket_items SET quantity = 0")
+
     def test_dates_are_stored_as_text(self):
         self.db.load_records([make_record(day=date(2015, 7, 21))], self.mapper)
         row = self.db.connection.execute("SELECT purchase_date FROM transactions").fetchone()

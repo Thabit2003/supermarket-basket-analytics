@@ -6,7 +6,7 @@ Step 2 of the system: clean the data.
 The cleaner does four jobs, in this order:
     1. Fix item names i.e. spaces, capitals, near-duplicate names.
     2. Turn the Date text into a real date.
-    3. Drop duplicate rows.
+    3. Merge repeated rows into one record with a Quantity.
     4. Save the cleaned data to a new CSV file.
 
 The original file in data/raw is never changed. We only ever write a
@@ -40,7 +40,7 @@ class DataCleaner:
         self.records = records       # the raw records we were given
         self.cleaned = []            # the cleaned records (filled by clean())
         self.invalid_rows = []       # rows we had to drop because they were bad
-        self.duplicates_removed = 0  # how many duplicate rows were dropped
+        self.duplicates_removed = 0  # how many repeated rows were merged into a quantity
         self.names_changed = 0       # how many item names were altered
 
     def clean(self):
@@ -50,6 +50,14 @@ class DataCleaner:
             Member_number : int
             Date          : datetime.date
             itemDescription : str (standard name)
+            Quantity      : int (how many times this member-date-item row
+                            appeared; 1 if it appeared once)
+
+        Repeated rows are MERGED into one record with a higher Quantity
+        instead of being thrown away. The file has no quantity column, so we
+        cannot be sure a repeat is a second unit and not a data-entry
+        mistake. Keeping the count loses nothing, and analysis that only asks
+        "was the item in the basket?" simply ignores it.
         """
         # Start fresh, so calling clean() twice gives the same answer.
         self.cleaned = []
@@ -57,7 +65,8 @@ class DataCleaner:
         self.duplicates_removed = 0
         self.names_changed = 0
 
-        seen = set()  # (member, date, item) combinations we have already kept
+        # fingerprint -> position of that record in self.cleaned
+        positions = {}
 
         for record in self.records:
             fixed = self._fix_record(record)
@@ -65,13 +74,15 @@ class DataCleaner:
                 self.invalid_rows.append(record)
                 continue
 
-            # A tuple can go in a set, so it is a handy "fingerprint" of a row.
+            # A tuple can be a dictionary key, so it is a handy "fingerprint" of a row.
             fingerprint = (fixed["Member_number"], fixed["Date"], fixed["itemDescription"])
-            if fingerprint in seen:
+            if fingerprint in positions:
                 self.duplicates_removed += 1
+                self.cleaned[positions[fingerprint]]["Quantity"] += 1
                 continue
 
-            seen.add(fingerprint)
+            positions[fingerprint] = len(self.cleaned)
+            fixed["Quantity"] = 1
             self.cleaned.append(fixed)
 
         return self.cleaned
@@ -111,12 +122,13 @@ class DataCleaner:
         try:
             with open(output_path, "w", encoding="utf-8", newline="") as file:
                 writer = csv.writer(file)
-                writer.writerow(["Member_number", "Date", "itemDescription"])
+                writer.writerow(["Member_number", "Date", "itemDescription", "Quantity"])
                 for record in self.cleaned:
                     writer.writerow([
                         record["Member_number"],
                         record["Date"].isoformat(),
                         record["itemDescription"],
+                        record["Quantity"],
                     ])
         except OSError as error:
             raise DataCleanError(f"Could not save '{output_path}': {error}")
@@ -126,6 +138,7 @@ class DataCleaner:
         return {
             "rows_in": len(self.records),
             "rows_out": len(self.cleaned),
+            "units": sum(record["Quantity"] for record in self.cleaned),
             "invalid_rows": len(self.invalid_rows),
             "duplicates_removed": self.duplicates_removed,
             "names_changed": self.names_changed,

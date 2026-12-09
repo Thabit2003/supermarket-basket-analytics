@@ -47,8 +47,9 @@ def main():
     print(f"  Rows in:            {summary['rows_in']}")
     print(f"  Invalid rows:       {summary['invalid_rows']}")
     print(f"  Names changed:      {summary['names_changed']}")
-    print(f"  Duplicates removed: {summary['duplicates_removed']}")
+    print(f"  Repeats merged:     {summary['duplicates_removed']}")
     print(f"  Rows out:           {summary['rows_out']}")
+    print(f"  Units (with qty):   {summary['units']}")
     print(f"Saved cleaned data to {CLEAN_FILE}")
     print()
 

@@ -98,6 +98,38 @@ class TestRemovingDuplicates(unittest.TestCase):
         self.assertEqual(len(cleaner.clean()), 1)
         self.assertEqual(cleaner.duplicates_removed, 1)
 
+    def test_repeated_rows_become_a_quantity(self):
+        cleaner = DataCleaner([make_record(), make_record(), make_record()])
+        result = cleaner.clean()
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["Quantity"], 3)
+        self.assertEqual(cleaner.duplicates_removed, 2)    # two extra rows merged
+
+    def test_a_row_that_appears_once_has_quantity_one(self):
+        self.assertEqual(DataCleaner([make_record()]).clean()[0]["Quantity"], 1)
+
+    def test_quantities_are_counted_per_member_date_and_item(self):
+        records = [make_record(item="tea"), make_record(item="tea"),
+                   make_record(item="coffee"),
+                   make_record(member="2", item="tea")]
+        result = DataCleaner(records).clean()
+        quantities = {(r["Member_number"], r["itemDescription"]): r["Quantity"] for r in result}
+        self.assertEqual(quantities, {(1808, "tea"): 2, (1808, "coffee"): 1, (2, "tea"): 1})
+
+    def test_merged_names_add_up_their_quantities(self):
+        # "bags" and "shopping bags" are the same item, so these are 2 units.
+        result = DataCleaner([make_record(item="bags"), make_record(item="shopping bags")]).clean()
+        self.assertEqual(result[0]["Quantity"], 2)
+
+    def test_units_in_the_summary_match_the_valid_input_rows(self):
+        records = [make_record(), make_record(), make_record(item="coffee"),
+                   make_record(day="not a date")]
+        cleaner = DataCleaner(records)
+        cleaner.clean()
+        summary = cleaner.summary()
+        self.assertEqual(summary["units"], 3)    # 4 rows in, 1 invalid
+        self.assertEqual(summary["rows_out"] + summary["duplicates_removed"], summary["units"])
+
     def test_same_member_same_day_different_items_kept(self):
         records = [make_record(item="tea"), make_record(item="coffee")]
         self.assertEqual(len(DataCleaner(records).clean()), 2)
@@ -175,8 +207,17 @@ class TestSaving(unittest.TestCase):
         with open(path, encoding="utf-8", newline="") as file:
             rows = list(csv.reader(file))
 
-        self.assertEqual(rows[0], ["Member_number", "Date", "itemDescription"])
-        self.assertEqual(rows[1], ["1808", "2015-07-21", "uht-milk"])
+        self.assertEqual(rows[0], ["Member_number", "Date", "itemDescription", "Quantity"])
+        self.assertEqual(rows[1], ["1808", "2015-07-21", "uht-milk", "1"])
+
+    def test_saved_file_keeps_the_quantity(self):
+        path = os.path.join(self.folder.name, "out.csv")
+        cleaner = DataCleaner([make_record(), make_record(), make_record()])
+        cleaner.clean()
+        cleaner.save(path)
+        with open(path, encoding="utf-8", newline="") as file:
+            rows = list(csv.reader(file))
+        self.assertEqual(rows[1][3], "3")
 
     def test_save_before_clean_raises_error(self):
         path = os.path.join(self.folder.name, "out.csv")
