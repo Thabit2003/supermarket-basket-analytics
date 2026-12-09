@@ -103,8 +103,7 @@ class DataCleaner:
     def save(self, output_path):
         """Write the cleaned records to a CSV file.
 
-        Dates are written as year-month-day (2015-07-21). This format sorts
-        correctly as plain text and is the format SQLite expects.
+        Dates are written as year-month-day (2015-07-21). This is the format SQLite expects.
         """
         if len(self.cleaned) == 0:
             raise DataCleanError("There is no cleaned data to save. Run clean() first.")
