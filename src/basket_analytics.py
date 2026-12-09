@@ -369,6 +369,50 @@ class BasketAnalytics:
         table["lift"] = table["lift"].round(2)
         return table
 
+    def category_pair_lift(self, start_date=None, end_date=None):
+        """How strongly each pair of CATEGORIES goes together, by lift.
+
+        A basket counts for a category if it holds at least one item from it.
+        Columns: category_a, category_b, together (baskets with both) and
+        lift (1 = as often as chance, above 1 = more often, below 1 = less).
+        Only pairs that appear together at least once are listed.
+        """
+        where, values = self._date_filter(start_date, end_date)
+        base = (
+            "WITH base AS ("
+            "  SELECT DISTINCT b.transaction_id, i.category_id FROM basket_items b "
+            "  JOIN transactions t ON t.transaction_id = b.transaction_id "
+            "  JOIN items i ON i.item_id = b.item_id "
+            f"  WHERE {where}"
+            ") "
+        )
+        pairs = self._query(
+            base +
+            "SELECT c1.name AS category_a, c2.name AS category_b, COUNT(*) AS together "
+            "FROM base a "
+            "JOIN base b ON a.transaction_id = b.transaction_id AND a.category_id < b.category_id "
+            "JOIN categories c1 ON c1.category_id = a.category_id "
+            "JOIN categories c2 ON c2.category_id = b.category_id "
+            "GROUP BY a.category_id, b.category_id "
+            "ORDER BY together DESC, category_a, category_b",
+            values,
+        )
+        if pairs.empty:
+            return pairs
+
+        counts = self._query(
+            base +
+            "SELECT c.name AS category, COUNT(*) AS baskets FROM base "
+            "JOIN categories c ON c.category_id = base.category_id GROUP BY c.category_id",
+            values,
+        ).set_index("category")["baskets"]
+        total = self.overview(start_date, end_date)["baskets"]
+
+        count_a = pairs["category_a"].map(counts)
+        count_b = pairs["category_b"].map(counts)
+        pairs["lift"] = (pairs["together"] * total / (count_a * count_b)).round(2)
+        return pairs
+
     def also_bought(self, item_name, n=10, start_date=None, end_date=None):
         """'Customers who bought X also bought...' for one item.
 
