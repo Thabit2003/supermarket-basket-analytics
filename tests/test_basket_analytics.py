@@ -307,6 +307,36 @@ class TestPairs(AnalyticsTestCase):
             self.analytics.also_bought("   ")
 
 
+class TestCategoryPairs(AnalyticsTestCase):
+    """
+    Categories in the sample: tea, coffee = 'soft drinks, coffee and tea';
+    butter, whole milk = 'dairy and eggs'.
+    Baskets with soft drinks: B1-B5 (5). With dairy: B3 and B6 (2). Both: B3 only.
+    lift = 1 * 6 / (2 * 5) = 0.6
+    """
+
+    def test_the_only_pair_and_its_lift(self):
+        table = self.analytics.category_pair_lift()
+        self.assertEqual(len(table), 1)
+        row = table.iloc[0]
+        self.assertEqual((row["category_a"], row["category_b"]),
+                         ("dairy and eggs", "soft drinks, coffee and tea"))
+        self.assertEqual(row["together"], 1)
+        self.assertEqual(row["lift"], 0.6)
+
+    def test_each_pair_appears_once(self):
+        table = self.analytics.category_pair_lift()
+        pairs = {frozenset((a, b)) for a, b in zip(table["category_a"], table["category_b"])}
+        self.assertEqual(len(pairs), len(table))
+
+    def test_empty_period_gives_an_empty_table(self):
+        self.assertTrue(self.analytics.category_pair_lift(start_date="2020-01-01").empty)
+
+    def test_respects_dates(self):
+        # From March only basket B6 exists, so no basket has two categories.
+        self.assertTrue(self.analytics.category_pair_lift(start_date="2015-03-01").empty)
+
+
 class TestRepeatPurchases(AnalyticsTestCase):
 
     def test_repeat_customer_summary(self):
