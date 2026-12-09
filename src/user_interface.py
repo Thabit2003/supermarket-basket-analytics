@@ -604,10 +604,18 @@ class UserInterface:
     # 9. Charts (needs the visualiser)
     # ==================================================================
     def chart_menu(self):
-        self._run_menu("CHARTS", [
+        options = [
             (label, (lambda method=method: self._draw_chart(method)))
             for label, method in self.visualiser.CHARTS
-        ])
+        ]
+        options.append(("Draw all charts", self._draw_all_charts))
+        self._run_menu("CHARTS", options)
+
+    def _draw_all_charts(self):
+        paths = self.visualiser.draw_all()
+        for path in paths:
+            self.write(f"Chart saved to {path}")
+        self.logger.log("CHART", f"all {len(paths)} charts")
 
     def _draw_chart(self, method_name):
         path = getattr(self.visualiser, method_name)()
