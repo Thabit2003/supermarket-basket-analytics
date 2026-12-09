@@ -52,9 +52,22 @@ class TestSchema(DatabaseTestCase):
             "SELECT name FROM sqlite_master WHERE type = 'index'"
         ).fetchall()
         names = {row[0] for row in rows}
-        self.assertIn("idx_transactions_member", names)
         self.assertIn("idx_transactions_date", names)
         self.assertIn("idx_basket_items_item", names)
+        self.assertIn("idx_items_category", names)
+
+    def test_member_search_uses_the_unique_constraint_index(self):
+        # We have no separate member index, because the UNIQUE
+        # (member_id, purchase_date) index already starts with member_id.
+        plan = self.db.connection.execute(
+            "EXPLAIN QUERY PLAN SELECT * FROM transactions WHERE member_id = 1"
+        ).fetchall()
+        self.assertIn("USING COVERING INDEX", plan[0][3])
+        self.assertIn("member_id=?", plan[0][3])
+        names = {row[0] for row in self.db.connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'index'"
+        )}
+        self.assertNotIn("idx_transactions_member", names)
 
     def test_creating_the_schema_twice_is_safe(self):
         self.db.create_schema(SCHEMA_FILE)  # should not raise
