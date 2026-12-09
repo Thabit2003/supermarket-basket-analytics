@@ -63,6 +63,12 @@ class BasketRepository:
             raise RepositoryError("An item name cannot be empty.")
         return name
 
+    def _check_quantity(self, quantity):
+        """A quantity must be a whole number of 1 or more."""
+        if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
+            raise RepositoryError("The quantity must be a whole number of 1 or more.")
+        return quantity
+
     def _get_item_id(self, name):
         """Find the id of an existing item, or raise an error if it is unknown."""
         row = self.connection.execute(
@@ -75,8 +81,11 @@ class BasketRepository:
     # ==================================================================
     # CREATE
     # ==================================================================
-    def add_basket(self, member_id, purchase_date, item_names):
+    def add_basket(self, member_id, purchase_date, item_names, quantities=None):
         """Add a new basket (one member, one date, one or more items).
+
+        quantities is an optional dictionary such as {"whole milk": 2}. Any
+        item not listed has a quantity of 1.
 
         Returns the new basket's transaction_id. The member is created if
         they do not exist yet. All items must already exist.
@@ -94,6 +103,13 @@ class BasketRepository:
         if len(names) == 0:
             raise RepositoryError("A basket needs at least one item.")
 
+        amounts = {name: 1 for name in names}
+        for name, quantity in (quantities or {}).items():
+            tidy = self._check_item_name(name)
+            if tidy not in amounts:
+                raise RepositoryError(f"A quantity was given for '{tidy}', which is not in the basket.")
+            amounts[tidy] = self._check_quantity(quantity)
+
         try:
             with self.connection:  # commit if all is well, roll back on an error
                 item_ids = [self._get_item_id(name) for name in names]
@@ -108,8 +124,9 @@ class BasketRepository:
                 transaction_id = cursor.lastrowid
 
                 self.connection.executemany(
-                    "INSERT INTO basket_items (transaction_id, item_id) VALUES (?, ?)",
-                    [(transaction_id, item_id) for item_id in item_ids],
+                    "INSERT INTO basket_items (transaction_id, item_id, quantity) VALUES (?, ?, ?)",
+                    [(transaction_id, item_id, amounts[name])
+                     for name, item_id in zip(names, item_ids)],
                 )
         except sqlite3.IntegrityError:
             raise RepositoryError(f"Member {member_id} already has a basket on {day}.")
@@ -118,16 +135,18 @@ class BasketRepository:
 
         return transaction_id
 
-    def add_item_to_basket(self, transaction_id, item_name):
+    def add_item_to_basket(self, transaction_id, item_name, quantity=1):
         """Put one more item into an existing basket."""
         name = self._check_item_name(item_name)
+        quantity = self._check_quantity(quantity)
         self._require_basket(transaction_id)
         try:
             with self.connection:
                 item_id = self._get_item_id(name)
                 self.connection.execute(
-                    "INSERT INTO basket_items (transaction_id, item_id) VALUES (?, ?)",
-                    (transaction_id, item_id),
+                    "INSERT INTO basket_items (transaction_id, item_id, quantity) "
+                    "VALUES (?, ?, ?)",
+                    (transaction_id, item_id, quantity),
                 )
         except sqlite3.IntegrityError:
             raise RepositoryError(f"Basket {transaction_id} already contains '{name}'.")
@@ -154,8 +173,10 @@ class BasketRepository:
         range (start_date and/or end_date, inclusive), and basket size.
 
         Returns a list of dictionaries:
-            {"transaction_id", "member_id", "purchase_date", "basket_size", "items"}
-        sorted by date, then by basket id.
+            {"transaction_id", "member_id", "purchase_date", "basket_size",
+             "items", "units"}
+        sorted by date, then by basket id. basket_size is the number of
+        DIFFERENT items; units adds up their quantities.
 
         How the SQL is built: we add a fixed piece of SQL text for each
         filter that was given, and keep the values in a separate list that
@@ -196,7 +217,8 @@ class BasketRepository:
 
         sql = (
             "SELECT t.transaction_id, t.member_id, t.purchase_date, "
-            "COUNT(*) AS basket_size, GROUP_CONCAT(i.name, '|') AS items "
+            "COUNT(*) AS basket_size, GROUP_CONCAT(i.name, '|') AS items, "
+            "SUM(b.quantity) AS units "
             "FROM transactions t "
             "JOIN basket_items b ON b.transaction_id = t.transaction_id "
             "JOIN items i ON i.item_id = b.item_id "
@@ -226,6 +248,7 @@ class BasketRepository:
                 "purchase_date": row[2],
                 "basket_size": row[3],
                 "items": sorted(row[4].split("|")),
+                "units": row[5],
             })
         return baskets
 
@@ -233,6 +256,7 @@ class BasketRepository:
         """Return the headline numbers for the dataset as a dictionary."""
         queries = {
             "records": "SELECT COUNT(*) FROM basket_items",
+            "units": "SELECT COALESCE(SUM(quantity), 0) FROM basket_items",
             "members": "SELECT COUNT(*) FROM members",
             "items": "SELECT COUNT(*) FROM items",
             "baskets": "SELECT COUNT(*) FROM transactions",
@@ -260,6 +284,24 @@ class BasketRepository:
             raise RepositoryError("That member already has a basket on that date.")
         except sqlite3.Error as error:
             raise RepositoryError(f"Could not update the basket: {error}")
+
+    def update_item_quantity(self, transaction_id, item_name, quantity):
+        """Change how many units of an item are in a basket."""
+        name = self._check_item_name(item_name)
+        quantity = self._check_quantity(quantity)
+        basket = self._require_basket(transaction_id)
+        if name not in basket["items"]:
+            raise RepositoryError(f"Basket {transaction_id} does not contain '{name}'.")
+        try:
+            with self.connection:
+                item_id = self._get_item_id(name)
+                self.connection.execute(
+                    "UPDATE basket_items SET quantity = ? "
+                    "WHERE transaction_id = ? AND item_id = ?",
+                    (quantity, transaction_id, item_id),
+                )
+        except sqlite3.Error as error:
+            raise RepositoryError(f"Could not update the quantity: {error}")
 
     def replace_item_in_basket(self, transaction_id, old_item, new_item):
         """Swap one item in a basket for another."""
