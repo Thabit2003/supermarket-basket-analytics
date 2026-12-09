@@ -1,0 +1,96 @@
+"""
+query_runner.py
+
+Lets the user type their own SQL, safely.
+
+Letting people type SQL is risky, so there are THREE layers of protection:
+    1. Only one statement is allowed (no semicolons in the middle), which
+       stops "SELECT 1; DROP TABLE items".
+    2. It must start with SELECT.
+    3. The database connection is switched to read-only (PRAGMA query_only)
+       while the query runs, so even something unexpected cannot change data.
+
+At most MAX_ROWS rows are returned, so a careless query cannot flood the
+screen.
+"""
+
+import sqlite3
+
+import pandas as pd
+
+
+class QueryError(Exception):
+    """Raised when a query is refused or fails."""
+    pass
+
+
+class QueryRunner:
+    """Runs read-only SQL typed by the user."""
+
+    MAX_ROWS = 200
+
+    # Ready-made queries for the menu: number -> (title, SQL).
+    EXAMPLES = {
+        "1": ("Ten most frequently bought items",
+              "SELECT i.name AS item, COUNT(*) AS baskets "
+              "FROM basket_items b JOIN items i ON i.item_id = b.item_id "
+              "GROUP BY i.item_id ORDER BY baskets DESC, item LIMIT 10"),
+        "2": ("Baskets per month",
+              "SELECT substr(purchase_date, 1, 7) AS month, COUNT(*) AS baskets "
+              "FROM transactions GROUP BY month ORDER BY month"),
+        "3": ("Purchases per category",
+              "SELECT c.name AS category, COUNT(*) AS purchases "
+              "FROM basket_items b JOIN items i ON i.item_id = b.item_id "
+              "JOIN categories c ON c.category_id = i.category_id "
+              "GROUP BY c.category_id ORDER BY purchases DESC"),
+        "4": ("Ten members with the most baskets",
+              "SELECT member_id, COUNT(*) AS baskets FROM transactions "
+              "GROUP BY member_id ORDER BY baskets DESC, member_id LIMIT 10"),
+        "5": ("Ten largest baskets",
+              "SELECT t.transaction_id, t.member_id, t.purchase_date, COUNT(*) AS items "
+              "FROM transactions t JOIN basket_items b ON b.transaction_id = t.transaction_id "
+              "GROUP BY t.transaction_id ORDER BY items DESC, t.transaction_id LIMIT 10"),
+        "6": ("Baskets containing BOTH whole milk and yogurt",
+              "SELECT COUNT(*) AS baskets FROM transactions t WHERE "
+              "EXISTS (SELECT 1 FROM basket_items b JOIN items i ON i.item_id = b.item_id "
+              "WHERE b.transaction_id = t.transaction_id AND i.name = 'whole milk') AND "
+              "EXISTS (SELECT 1 FROM basket_items b JOIN items i ON i.item_id = b.item_id "
+              "WHERE b.transaction_id = t.transaction_id AND i.name = 'yogurt')"),
+    }
+
+    def __init__(self, database):
+        self.database = database
+
+    def check(self, sql):
+        """Return the cleaned SQL text, or raise QueryError if it is not allowed."""
+        text = str(sql).strip()
+        while text.endswith(";"):
+            text = text[:-1].strip()
+        if text == "":
+            raise QueryError("The query is empty.")
+        if ";" in text:
+            raise QueryError("Only one statement is allowed.")
+        if not text.lower().startswith("select"):
+            raise QueryError("Only SELECT queries are allowed here.")
+        return text
+
+    def run(self, sql):
+        """Run a query. Returns (table, was_cut_short)."""
+        text = self.check(sql)
+        connection = self.database.connection
+        if connection is None:
+            raise QueryError("The database is not open.")
+
+        try:
+            connection.execute("PRAGMA query_only = ON")
+            cursor = connection.execute(text)
+            rows = cursor.fetchmany(self.MAX_ROWS + 1)
+            columns = [column[0] for column in cursor.description]
+        except sqlite3.Error as error:
+            raise QueryError(f"The query failed: {error}")
+        finally:
+            connection.execute("PRAGMA query_only = OFF")
+
+        was_cut_short = len(rows) > self.MAX_ROWS
+        table = pd.DataFrame(rows[:self.MAX_ROWS], columns=columns)
+        return table, was_cut_short
