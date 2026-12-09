@@ -1,74 +1,116 @@
 """
 main.py
 
-The starting point of the program. For now it runs three steps:
-    1. load the dataset
-    2. clean it and save the cleaned copy
-    3. build the SQLite database and load the cleaned data into it
+The starting point of the program. It does three things:
+    1. read the settings (config.json),
+    2. make sure the database exists and is filled (building it from the CSV
+       file if it is not), and
+    3. start the menu.
+
+Run it with:
+    py main.py             start the menu (builds the database first if needed)
+    py main.py --rebuild   rebuild the database from the CSV file, then start
+
+The pipeline that builds the database is:
+    load the CSV  ->  clean it  ->  save the cleaned CSV  ->  build the database
 """
 
-from src.data_loader import DataLoader, DataLoadError
-from src.data_cleaner import DataCleaner, DataCleanError
+import sys
+
+from src.activity_logger import ActivityLogger
+from src.basket_analytics import BasketAnalytics
+from src.basket_repository import BasketRepository
 from src.category_mapper import CategoryMapper
+from src.config import AppConfig, ConfigError
+from src.data_cleaner import DataCleaner, DataCleanError
+from src.data_loader import DataLoader, DataLoadError
 from src.database_manager import DatabaseManager, DatabaseError
+from src.query_runner import QueryRunner
+from src.report_exporter import ReportExporter
+from src.user_interface import UserInterface
 
-DATA_FILE = "data/raw/Supermarket_dataset_PAI.csv"
-CLEAN_FILE = "data/processed/cleaned_supermarket.csv"
-DB_FILE = "data/processed/supermarket.db"
-SCHEMA_FILE = "sql/schema.sql"
+CONFIG_FILE = "config.json"
 
 
-def main():
+def build_database(config, database):
+    """Run the whole pipeline: CSV -> clean -> cleaned CSV -> database.
+
+    Returns a list of text lines describing what happened, for printing.
+    Raises DataLoadError, DataCleanError or DatabaseError if a step fails.
+    """
+    lines = []
+
     # Step 1: load
-    loader = DataLoader(DATA_FILE)
-
-    try:
-        records = loader.load()
-    except DataLoadError as error:
-        print(f"Error: {error}")
-        return
-
-    print(f"Loaded {loader.row_count()} rows from {DATA_FILE}")
-    print(f"Skipped {len(loader.skipped_rows)} rows that could not be read")
-    print()
+    loader = DataLoader(config.get("raw_csv"))
+    records = loader.load()
+    lines.append(f"Loaded {loader.row_count()} rows from {config.get('raw_csv')} "
+                 f"({len(loader.skipped_rows)} unreadable rows skipped)")
 
     # Step 2: clean and save
     cleaner = DataCleaner(records)
     cleaner.clean()
+    cleaner.save(config.get("clean_csv"))
+    s = cleaner.summary()
+    lines.append(f"Cleaned: {s['names_changed']} item names fixed, {s['invalid_rows']} invalid rows, "
+                 f"{s['duplicates_removed']} repeated rows merged into quantities")
+    lines.append(f"{s['rows_out']} basket lines, {s['units']} units. "
+                 f"Saved to {config.get('clean_csv')}")
 
+    # Step 3: database
+    if database.connection is None:
+        database.connect()
+    database.drop_tables()   # start fresh, so running it twice gives the same result
+    database.create_schema(config.get("schema"))
+    database.load_records(cleaner.cleaned, CategoryMapper())
+    counts = ", ".join(f"{table} {database.count_rows(table)}" for table in DatabaseManager.TABLES)
+    lines.append(f"Database built at {config.get('database')}: {counts}")
+    return lines
+
+
+def database_is_ready(database):
+    """True if the database already has baskets in it."""
     try:
-        cleaner.save(CLEAN_FILE)
-    except DataCleanError as error:
-        print(f"Error: {error}")
-        return
+        return database.count_rows("basket_items") > 0
+    except DatabaseError:
+        return False   # the tables do not exist yet
 
-    summary = cleaner.summary()
-    print("Cleaning summary:")
-    print(f"  Rows in:            {summary['rows_in']}")
-    print(f"  Invalid rows:       {summary['invalid_rows']}")
-    print(f"  Names changed:      {summary['names_changed']}")
-    print(f"  Repeats merged:     {summary['duplicates_removed']}")
-    print(f"  Rows out:           {summary['rows_out']}")
-    print(f"  Units (with qty):   {summary['units']}")
-    print(f"Saved cleaned data to {CLEAN_FILE}")
-    print()
 
-    # Step 3: build the database and load the cleaned data into it
-    database = DatabaseManager(DB_FILE)
+def main():
+    try:
+        config = AppConfig.load(CONFIG_FILE)
+    except ConfigError as error:
+        print(f"Settings error: {error}")
+        return 1
+
+    database = DatabaseManager(config.get("database"))
     try:
         database.connect()
-        database.drop_tables()  # start fresh so running twice gives the same result
-        database.create_schema(SCHEMA_FILE)
-        database.load_records(cleaner.cleaned, CategoryMapper())
-
-        print(f"Database built at {DB_FILE}:")
-        for table in DatabaseManager.TABLES:
-            print(f"  {table:14s} {database.count_rows(table)} rows")
-    except DatabaseError as error:
+        if "--rebuild" in sys.argv or not database_is_ready(database):
+            print("Building the database from the CSV file...")
+            for line in build_database(config, database):
+                print("  " + line)
+    except (DataLoadError, DataCleanError, DatabaseError) as error:
         print(f"Error: {error}")
+        database.close()
+        return 1
+
+    repository = BasketRepository(database)
+    analytics = BasketAnalytics(database)
+    interface = UserInterface(
+        repository=repository,
+        analytics=analytics,
+        query_runner=QueryRunner(database),
+        exporter=ReportExporter(config.get("export_folder")),
+        logger=ActivityLogger(config.get("log_file")),
+        config=config,
+        refresh_function=lambda: build_database(config, database),
+    )
+    try:
+        interface.run()
     finally:
         database.close()
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
