@@ -174,10 +174,12 @@ class DatabaseManager:
         rows = []
         for record in records:
             key = (record["Member_number"], record["Date"].isoformat())
-            rows.append((basket_ids[key], item_ids[record["itemDescription"]]))
+            quantity = record.get("Quantity", 1)   # records without a Quantity count as 1
+            rows.append((basket_ids[key], item_ids[record["itemDescription"]], quantity))
 
         self.connection.executemany(
-            "INSERT OR IGNORE INTO basket_items (transaction_id, item_id) VALUES (?, ?)",
+            "INSERT OR IGNORE INTO basket_items (transaction_id, item_id, quantity) "
+            "VALUES (?, ?, ?)",
             rows,
         )
 

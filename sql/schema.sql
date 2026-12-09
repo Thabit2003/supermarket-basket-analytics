@@ -57,13 +57,18 @@ CREATE TABLE IF NOT EXISTS transactions (
 -- ---------------------------------------------------------------------
 -- basket_items: which items are in which basket
 -- The primary key is the PAIR (transaction_id, item_id), so the same item
--- cannot be listed twice in one basket. This matches our decision to treat
--- repeated member-date-item rows as duplicates.
+-- is listed only once in a basket.
+-- The raw file has no quantity column, but some member-date-item rows
+-- repeat. We cannot be sure a repeat is a second unit and not a mistake, so
+-- instead of discarding them we count them in "quantity" (1 if the row
+-- appeared once). Analysis that asks "was the item in the basket?" ignores
+-- quantity; analysis of units bought uses it.
 -- If a basket is deleted, its rows here are deleted too (ON DELETE CASCADE).
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS basket_items (
     transaction_id INTEGER NOT NULL,
     item_id        INTEGER NOT NULL,
+    quantity       INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 1),
     PRIMARY KEY (transaction_id, item_id),
     FOREIGN KEY (transaction_id) REFERENCES transactions (transaction_id)
         ON DELETE CASCADE,
