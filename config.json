@@ -1,0 +1,14 @@
+{
+    "raw_csv": "data/raw/Supermarket_dataset_PAI.csv",
+    "clean_csv": "data/processed/cleaned_supermarket.csv",
+    "database": "data/processed/supermarket.db",
+    "schema": "sql/schema.sql",
+    "log_file": "outputs/activity.log",
+    "export_folder": "outputs/exports",
+    "chart_folder": "outputs/charts",
+    "top_n": 10,
+    "min_together": 20,
+    "mission_min_together": 10,
+    "mission_min_lift": 1.5,
+    "mission_min_size": 3
+}
