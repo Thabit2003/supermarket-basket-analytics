@@ -124,8 +124,13 @@ class TestRead(RepositoryTestCase):
     def test_summary_counts(self):
         self.assertEqual(
             self.repo.summary_counts(),
-            {"records": 7, "members": 2, "items": 4, "baskets": 4},
+            {"records": 7, "units": 7, "members": 2, "items": 4, "baskets": 4},
         )
+
+    def test_units_are_reported_for_each_basket(self):
+        basket = self.repo.get_basket(self.basket_id(2, "2015-01-01"))   # 3 items, quantity 1 each
+        self.assertEqual(basket["basket_size"], 3)
+        self.assertEqual(basket["units"], 3)
 
     def test_invalid_date_in_search_raises_error(self):
         with self.assertRaises(RepositoryError):
@@ -177,6 +182,31 @@ class TestCreate(RepositoryTestCase):
             with self.assertRaises(RepositoryError):
                 self.repo.add_basket(3, bad, ["tea"])
 
+    def test_add_basket_with_quantities(self):
+        new_id = self.repo.add_basket(3, "2015-05-05", ["tea", "butter"], quantities={"tea": 3})
+        basket = self.repo.get_basket(new_id)
+        self.assertEqual(basket["basket_size"], 2)   # two DIFFERENT items
+        self.assertEqual(basket["units"], 4)         # 3 tea + 1 butter
+
+    def test_quantity_defaults_to_one(self):
+        new_id = self.repo.add_basket(3, "2015-05-05", ["tea", "butter"])
+        self.assertEqual(self.repo.get_basket(new_id)["units"], 2)
+
+    def test_bad_quantities_are_refused(self):
+        for bad in (0, -1, 1.5, "2", None, True):
+            with self.assertRaises(RepositoryError):
+                self.repo.add_basket(3, "2015-05-05", ["tea"], quantities={"tea": bad})
+        self.assertEqual(self.repo.summary_counts()["baskets"], 4)   # nothing was saved
+
+    def test_quantity_for_an_item_not_in_the_basket_is_refused(self):
+        with self.assertRaises(RepositoryError):
+            self.repo.add_basket(3, "2015-05-05", ["tea"], quantities={"butter": 2})
+
+    def test_add_item_to_basket_with_a_quantity(self):
+        basket_id = self.basket_id(1, "2015-02-01")   # tea only
+        self.repo.add_item_to_basket(basket_id, "butter", quantity=2)
+        self.assertEqual(self.repo.get_basket(basket_id)["units"], 3)
+
     def test_add_item_to_basket(self):
         basket_id = self.basket_id(1, "2015-02-01")
         self.repo.add_item_to_basket(basket_id, "butter")
@@ -203,6 +233,28 @@ class TestUpdate(RepositoryTestCase):
     def test_update_missing_basket_raises_error(self):
         with self.assertRaises(RepositoryError):
             self.repo.update_basket_date(9999, "2015-02-10")
+
+    def test_update_item_quantity(self):
+        basket_id = self.basket_id(1, "2015-02-01")
+        self.repo.update_item_quantity(basket_id, "tea", 5)
+        basket = self.repo.get_basket(basket_id)
+        self.assertEqual(basket["units"], 5)
+        self.assertEqual(basket["basket_size"], 1)    # still one different item
+
+    def test_update_quantity_errors(self):
+        basket_id = self.basket_id(1, "2015-02-01")
+        with self.assertRaises(RepositoryError):
+            self.repo.update_item_quantity(basket_id, "tea", 0)
+        with self.assertRaises(RepositoryError):
+            self.repo.update_item_quantity(basket_id, "butter", 2)    # not in the basket
+        with self.assertRaises(RepositoryError):
+            self.repo.update_item_quantity(9999, "tea", 2)
+
+    def test_replacing_an_item_keeps_its_quantity(self):
+        basket_id = self.basket_id(1, "2015-02-01")
+        self.repo.update_item_quantity(basket_id, "tea", 4)
+        self.repo.replace_item_in_basket(basket_id, "tea", "butter")
+        self.assertEqual(self.repo.get_basket(basket_id)["units"], 4)
 
     def test_replace_item(self):
         basket_id = self.basket_id(1, "2015-02-01")
