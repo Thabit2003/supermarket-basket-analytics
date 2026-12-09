@@ -27,7 +27,9 @@ from src.data_loader import DataLoader, DataLoadError
 from src.database_manager import DatabaseManager, DatabaseError
 from src.query_runner import QueryRunner
 from src.report_exporter import ReportExporter
+from src.item_graph import ItemGraph
 from src.user_interface import UserInterface
+from src.visualisation_service import VisualisationService
 
 CONFIG_FILE = "config.json"
 
@@ -96,6 +98,14 @@ def main():
 
     repository = BasketRepository(database)
     analytics = BasketAnalytics(database)
+    visualiser = VisualisationService(
+        analytics,
+        # the graph is rebuilt from the database each time it is needed, so it is never out of date
+        graph_provider=lambda: ItemGraph.from_baskets([b["items"] for b in repository.search_baskets()]),
+        folder=config.get("chart_folder"),
+        mission_settings=(config.get("mission_min_together"), config.get("mission_min_lift"),
+                          config.get("mission_min_size")),
+    )
     interface = UserInterface(
         repository=repository,
         analytics=analytics,
@@ -104,6 +114,7 @@ def main():
         logger=ActivityLogger(config.get("log_file")),
         config=config,
         refresh_function=lambda: build_database(config, database),
+        visualiser=visualiser,
     )
     try:
         interface.run()

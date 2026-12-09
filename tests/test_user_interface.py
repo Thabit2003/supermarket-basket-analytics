@@ -75,6 +75,9 @@ class FakeVisualiser:
     def draw_test(self):
         return "outputs/charts/test.png"
 
+    def draw_all(self):
+        return ["outputs/charts/one.png", "outputs/charts/two.png"]
+
 
 class InterfaceTestCase(unittest.TestCase):
 
@@ -143,6 +146,12 @@ class TestMenuBasics(InterfaceTestCase):
         self.assertNotIn("Charts", self.play(["0"]).text)
         script = self.play(["9", "1", "0", "0"], visualiser=FakeVisualiser())
         self.assertIn("Chart saved to outputs/charts/test.png", script.text)
+
+    def test_draw_all_charts_option(self):
+        script = self.play(["9", "2", "0", "0"], visualiser=FakeVisualiser())
+        self.assertIn("Chart saved to outputs/charts/one.png", script.text)
+        self.assertIn("Chart saved to outputs/charts/two.png", script.text)
+        self.assertIn("all 2 charts", self.log_text())
 
     def test_start_and_exit_are_logged(self):
         self.play(["0"])
