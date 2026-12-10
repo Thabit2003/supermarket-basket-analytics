@@ -121,6 +121,14 @@ class TestRead(RepositoryTestCase):
         self.assertEqual(basket["items"], ["coffee", "tea"])
         self.assertIsNone(self.repo.get_basket(9999))
 
+    def test_item_quantities(self):
+        tid = self.basket_id(1, "2015-01-01")
+        self.assertEqual(self.repo.item_quantities(tid), {"coffee": 1, "tea": 1})
+        self.repo.update_item_quantity(tid, "tea", 4)
+        self.assertEqual(self.repo.item_quantities(tid), {"coffee": 1, "tea": 4})
+        with self.assertRaises(RepositoryError):
+            self.repo.item_quantities(9999)
+
     def test_summary_counts(self):
         self.assertEqual(
             self.repo.summary_counts(),
