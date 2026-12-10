@@ -10,6 +10,8 @@ The starting point of the program. It does three things:
 Run it with:
     py main.py             start the menu (builds the database first if needed)
     py main.py --rebuild   rebuild the database from the CSV file, then start
+    py main.py --web       start the browser version instead (open http://127.0.0.1:8000)
+    py main.py --web --read-only   the browser version, with editing switched off
 
 The pipeline that builds the database is:
     load the CSV  ->  clean it  ->  save the cleaned CSV  ->  build the database
@@ -29,6 +31,7 @@ from src.query_runner import QueryRunner
 from src.report_exporter import ReportExporter
 from src.item_graph import ItemGraph
 from src.user_interface import UserInterface
+from src.web_frontend import WebFrontend
 from src.visualisation_service import VisualisationService
 
 CONFIG_FILE = "config.json"
@@ -98,14 +101,28 @@ def main():
 
     repository = BasketRepository(database)
     analytics = BasketAnalytics(database)
-    visualiser = VisualisationService(
-        analytics,
-        # the graph is rebuilt from the database each time it is needed, so it is never out of date
-        graph_provider=lambda: ItemGraph.from_baskets([b["items"] for b in repository.search_baskets()]),
-        folder=config.get("chart_folder"),
-        mission_settings=(config.get("mission_min_together"), config.get("mission_min_lift"),
-                          config.get("mission_min_size")),
-    )
+    # the graph is rebuilt from the database each time it is asked for, so it is never out of date
+    def graph_provider():
+        return ItemGraph.from_baskets([b["items"] for b in repository.search_baskets()])
+
+    mission_settings = (config.get("mission_min_together"), config.get("mission_min_lift"),
+                        config.get("mission_min_size"))
+    visualiser = VisualisationService(analytics, graph_provider, config.get("chart_folder"),
+                                      mission_settings)
+    if "--web" in sys.argv:
+        try:
+            read_only = "--read-only" in sys.argv
+            print("Read-only mode: the page cannot change any data." if read_only
+                  else "The page can add, change and delete baskets. Use --read-only to stop that.")
+            WebFrontend(analytics, repository, QueryRunner(database), visualiser, graph_provider,
+                        mission_settings, logger=ActivityLogger(config.get("log_file")),
+                        editable=not read_only).serve()
+        except OSError as error:   # most often: the port is already in use
+            print(f"Could not start the web server: {error}")
+            return 1
+        finally:
+            database.close()
+        return 0
     interface = UserInterface(
         repository=repository,
         analytics=analytics,
