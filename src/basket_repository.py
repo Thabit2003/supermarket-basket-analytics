@@ -163,6 +163,22 @@ class BasketRepository:
             return None
         return rows[0]
 
+    def item_quantities(self, transaction_id):
+        """How many units of each item a basket holds, as {"tea": 3, "coffee": 1}.
+
+        get_basket() only lists the item names; an editor needs the quantities too.
+        Raises RepositoryError if there is no such basket.
+        """
+        self._require_basket(transaction_id)
+        try:
+            rows = self.connection.execute(
+                "SELECT i.name, b.quantity FROM basket_items b "
+                "JOIN items i ON i.item_id = b.item_id "
+                "WHERE b.transaction_id = ? ORDER BY i.name", (transaction_id,)).fetchall()
+        except sqlite3.Error as error:
+            raise RepositoryError(f"Could not read the quantities: {error}")
+        return {name: quantity for name, quantity in rows}
+
     def search_baskets(self, transaction_id=None, member_id=None, item_name=None,
                        start_date=None, end_date=None, min_size=None,
                        max_size=None, limit=None):
