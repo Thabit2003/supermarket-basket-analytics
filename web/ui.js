@@ -93,7 +93,10 @@ export function table(rows, cols) {
       cols.forEach((c) => {
         const td = el("td", "", c.num ? "num" : "");
         if (c.render) td.appendChild(c.render(row));
-        else { const v = value(c, row); td.textContent = c.raw ? (v ?? "") : Array.isArray(v) ? v.join(", ") : fmt(v); }
+        else {
+          const v = value(c, row); td.textContent = c.raw ? (v ?? "") : Array.isArray(v) ? v.join(", ") : fmt(v);
+          if (td.textContent.length <= 24) td.classList.add("nowrap");     // short values such as dates stay on one line; long text may wrap
+        }
         tr.appendChild(td);
       });
       tbody.appendChild(tr);
