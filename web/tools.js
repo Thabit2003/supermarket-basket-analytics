@@ -1,5 +1,5 @@
 /*
-  tools.js: the hands-on pages: Search, Manage baskets (add / edit / delete), SQL console, Report charts.
+  tools.js: the hands-on pages: the basket finder (on the Dashboard), Manage baskets (add / edit / delete), SQL console, Report charts.
   Written with AI assistance, then reviewed and tested by the author.
 
   Every change goes to the server as a POST with the session token; the server checks the
@@ -18,24 +18,28 @@ async function itemList() {                                      // a hidden <da
 }
 function itemInput(value = "", placeholder = "item name") { const i = textInput("text", value); i.setAttribute("list", "item-names"); i.placeholder = placeholder; return i; }
 
-// ====================================================================== Search
-export async function search(box) {
+// ====================================================================== Basket finder (lives at the bottom of the Dashboard)
+// The dashboard's own date range narrows the search too, so one set of dates filters the charts and the table.
+export async function basketFinder(box) {
   await itemList();
   const fields = {}, row = el("div", "", "row"), editable = state.session.editable;
-  [["member", "Member number", "number", "140px"], ["item", "Contains item", "text", "200px"], ["start", "From", "date", "160px"], ["end", "To", "date", "160px"], ["min_size", "At least this many items", "number", "190px"]]
+  [["member", "Member number", "number", "140px"], ["item", "Contains item", "text", "200px"], ["min_size", "At least this many items", "number", "190px"]]
     .forEach(([key, label, type, width]) => { const i = textInput(type, "", width); if (key === "item") i.setAttribute("list", "item-names"); fields[key] = i; row.appendChild(field(label, i)); });
-  const go = button("Search", "primary", "search"), reset = button("Clear", "", "x"); row.appendChild(go); row.appendChild(reset); box.appendChild(row);
-  const out = el("div"); box.appendChild(out);
+  const go = button("Filter", "primary", "search"), reset = button("Clear", "", "x"); row.appendChild(go); row.appendChild(reset);
+  const out = el("div");
+  const card = panel("Find baskets", "Filter every basket in the date range above by member, item or size.");
+  card.appendChild(row); card.appendChild(out); box.appendChild(card);
   async function run() {
     clear(out); out.appendChild(skeleton(220));
     const params = { limit: 100 }; Object.entries(fields).forEach(([k, i]) => { if (i.value) params[k] = i.value; });
+    if (state.start) params.start = state.start; if (state.end) params.end = state.end;
     try {
       const rows = await api("/api/search", params); clear(out);
-      const card = panel("", `${rows.length} basket${rows.length === 1 ? "" : "s"} shown (at most 100). Click a heading to sort and an item to explore it.`); card.classList.add("reveal");
+      out.appendChild(el("div", `${rows.length} basket${rows.length === 1 ? "" : "s"} shown (at most 100). Click a heading to sort and an item to explore it.`, "note"));
       const cols = [{ label: "Basket", key: "transaction_id", raw: true }, { label: "Member", key: "member_id", raw: true }, { label: "Date", key: "purchase_date", raw: true },
         { label: "Items", key: "basket_size", num: true }, { label: "Contents", get: (r) => r.items.join(", "), render: (r) => { const s = el("span"); r.items.forEach((n) => s.appendChild(itemChip(n))); return s; } }];
       if (editable) cols.push({ label: "", get: () => "", render: (r) => { const b = button("Edit", "small", "edit"); b.onclick = () => router.go("manage", r.transaction_id); return b; } });
-      card.appendChild(table(rows, cols)); out.appendChild(card);
+      out.appendChild(table(rows, cols));
     } catch (e) { clear(out); showError(out, e); }
   }
   go.onclick = run; reset.onclick = () => { Object.values(fields).forEach((i) => (i.value = "")); run(); };
@@ -62,7 +66,7 @@ export async function manage(box, arg) {
   const editable = state.session.editable;
   if (!editable) {
     const b = el("div", "", "banner"); b.appendChild(icon("lock", 18));
-    b.appendChild(el("span", "The server is in read-only mode, so baskets can be looked at but not changed. Restart it without --read-only to edit.")); box.appendChild(b);
+    b.appendChild(el("span", "The server is in read-only mode, so baskets can be looked at but not changed. Start the server without --read-only to open admin mode and edit.")); box.appendChild(b);
   }
   const split = el("div", "", "split"), left = el("div", "", "stack"), right = el("div"); split.appendChild(left); split.appendChild(right); box.appendChild(split);
   const logBox = panel("Recent changes", "Every change made here is written to the activity log, with the time."); logBox.style.marginTop = "18px"; box.appendChild(logBox);
