@@ -20,6 +20,9 @@ honest "I did not understand" plus suggestions, rather than a made-up answer.
 import difflib
 import re
 
+from src.churn_monitor import ChurnMonitor
+from src.customer_segmenter import CustomerSegmenter
+from src.demand_forecaster import DemandForecaster
 from src.graph_algorithms import GraphAlgorithms
 
 # Words that must not be mistaken for part of an item name when matching loosely.
@@ -51,6 +54,10 @@ INTENT_WORDS = {
                     "typical basket", "how big is a basket", "items in a basket"],
     "members": ["members", "loyal", "shoppers", "best customers", "top customers", "who shops"],
     "repeat": ["repeat", "come back", "return", "loyalty", "regulars", "how often do"],
+    "forecast": ["forecast", "predict", "next month", "next quarter", "expect", "projection", "future demand",
+                 "trend", "rising", "falling", "growing", "declining", "increasing", "decreasing", "stock up"],
+    "segments": ["segment", "customer groups", "types of customer", "kinds of customer", "cluster", "customer types"],
+    "churn": ["churn", "at risk", "lapsed", "stopped shopping", "losing customers", "stop shopping", "leaving"],
     "lift_meaning": ["what is lift", "what does lift", "explain lift", "lift mean", "what is confidence",
                      "what does confidence", "explain confidence", "what is support"],
 }
@@ -73,6 +80,9 @@ EXAMPLE_QUESTIONS = [
     "Which month is the busiest?",
     "What are the shopping missions?",
     "What does lift mean?",
+    "Forecast the next months",
+    "Which items are rising?",
+    "Which customers are at risk?",
 ]
 
 
@@ -84,6 +94,9 @@ class ChatAssistant:
         self.repository = repository
         self.graph_getter = graph_getter      # a function: called when a graph is needed
         self.mission_settings = mission_settings
+        self.forecaster = DemandForecaster(repository)
+        self.segmenter = CustomerSegmenter(repository)
+        self.churn = ChurnMonitor(repository)
 
     # ==================================================================
     # The one public method
@@ -245,6 +258,8 @@ class ChatAssistant:
                 return "compare"
             return "pair"
         if len(items) == 1:
+            if has(["forecast", "predict", "next month", "expect"]):
+                return "forecast"
             if has(TIME_WORDS):
                 return "item_time"
             if has(PARTNER_WORDS):
@@ -444,6 +459,60 @@ class ChatAssistant:
                   "In this data most pairs have a lift below 1.")
         return self._reply(answer, "lift_meaning", source="Definitions used by ItemGraph",
                            suggestions=["What are the top pairs?", "What goes with yogurt?"])
+
+    def _answer_forecast(self, text, items, year, frequency):
+        item = items[0] if items else None
+        if item is None and any(w in text for w in ("rising", "falling", "growing", "declining", "increasing",
+                                                    "decreasing", "trending", "movers", "stock up")):
+            return self._answer_movers()
+        f = self.forecaster.forecast(item, 3)
+        label = item or "the whole shop"
+        rows = [[r["month"], round(r["forecast"]), f"{round(r['low'])} to {round(r['high'])}"] for r in f["forecast"]]
+        trend = f["trend"]
+        answer = (f"For {label}, I expect about {rows[0][1]} baskets in {rows[0][0]} (likely {rows[0][2]}). "
+                  f"I used '{f['method']}', whichever of five time-series and regression methods predicted the "
+                  f"last 6 months best. ")
+        if trend["slope"] is not None and trend["slope_t"] is not None:
+            direction = "rising" if trend["slope"] > 0 else "falling"
+            if trend["slope_significant"]:
+                answer += (f"The fitted straight line is {direction} by about {abs(trend['slope']):.1f} baskets per month "
+                           f"(t = {trend['slope_t']}, R-squared {trend['r2']}), which is statistically significant. ")
+            else:
+                answer += (f"The fitted straight line changes by only {trend['slope']:.1f} baskets per month "
+                           f"(t = {trend['slope_t']}), which is not significant, so there is no clear trend. ")
+        answer += ("It beat 'same as last month'." if f["beats_baseline"] else
+                   "None of the methods beat 'same as last month', so treat this as 'about the same as now'.")
+        return self._reply(answer, "forecast", {"columns": ["Month", "Forecast", "Likely range"], "rows": rows},
+                           "DemandForecaster.forecast(): linear regression and time series, with a backtest",
+                           ["Which items are rising?", "Which month is the busiest?"], item)
+
+    def _answer_movers(self):
+        result = self.forecaster.forecast_items(8)
+        rows = [[r["item"], r["status"], r["slope"], r["t"], round(r["forecast"])] for r in result["movers"]]
+        answer = (f"Of {result['tested']} items tested, {result['rising']} have a significantly rising monthly trend "
+                  f"and {result['falling']} a falling one (|t| above 2). Roughly {result['expected_by_chance']} would "
+                  f"look like movers by chance alone, so the biggest movers below are the ones to trust.")
+        return self._reply(answer, "forecast", {"columns": ["Item", "Trend", "Slope per month", "t", f"{result['month']}"],
+                                                "rows": rows},
+                           "DemandForecaster.forecast_items(): one linear regression per item",
+                           ["Forecast the next months"])
+
+    def _answer_segments(self, text, items, year, frequency):
+        result = self.segmenter.segment(4)
+        rows = [[s["name"], s["size"], f"{s['share']}%", s["baskets"], s["recency_days"]] for s in result["segments"]]
+        answer = (f"I grouped {result['members']:,} members into {result['k']} segments with k-means clustering, using days since the "
+                  f"last visit, number of baskets and average basket size. The biggest is '{rows[0][0]}' with {rows[0][1]:,} members.")
+        return self._reply(answer, "segments", {"columns": ["Segment", "Members", "Share", "Baskets", "Days since last visit"], "rows": rows},
+                           "CustomerSegmenter.segment() (k-means)", ["Which customers are at risk?", "Do customers come back?"])
+
+    def _answer_churn(self, text, items, year, frequency):
+        now = self.churn.assess()
+        check = self.churn.evaluate()
+        answer = (f"Comparing each member with their own visiting rhythm, {now['counts']['At risk']} members are at risk, "
+                  f"{now['counts']['Slipping']} are slipping and {now['counts']['Active']} are active. But a backtest says: {check['verdict']}")
+        rows = [[r["member"], r["days_away"], r["typical_gap_days"]] for r in now["rows"][:5]]
+        return self._reply(answer, "churn", {"columns": ["Member", "Days away", "Usual gap (days)"], "rows": rows},
+                           "ChurnMonitor.assess() and evaluate()", ["How are customers grouped?", "Do customers come back?"])
 
     # ---------------- questions about named items ----------------
     def _answer_item_profile(self, text, items, year, frequency):

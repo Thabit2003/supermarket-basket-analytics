@@ -165,6 +165,51 @@ class TestChat(FrontendTestCase):
         self.assertEqual(self.web.handle("/api/chat", method="POST", body=b"{}")[0], 404)
 
 
+class TestInsightEndpoints(FrontendTestCase):
+    """The five analysis addresses. The calculations are tested in test_insight_models.py;
+    here we check the addresses pass settings in, give JSON out and refuse bad input."""
+
+    def test_forecast_refuses_when_there_is_too_little_history(self):
+        status, data = self.get_json("/api/forecast")
+        self.assertEqual(status, 400)
+        self.assertIn("months", data["error"])
+        self.assertEqual(self.get_json("/api/forecast_items")[0], 400)
+
+    def test_communities(self):
+        status, data = self.get_json("/api/communities?min_together=2&min_lift=0.5&min_size=2")
+        self.assertEqual(status, 200)
+        self.assertIn("modularity", data)
+        self.assertIn("components", data)
+
+    def test_segments_give_compact_points(self):
+        status, data = self.get_json("/api/segments?k=2")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(data["points"]), 20)
+        self.assertEqual(len(data["points"][0]), 4)
+        self.assertNotIn("member_segments", data)
+        status, one = self.get_json("/api/segment_member?member=1&k=2")
+        self.assertIn("name", one["segment"])
+
+    def test_churn(self):
+        status, data = self.get_json("/api/churn?as_of=2015-02-28&min_visits=2&n=5")
+        self.assertEqual(status, 200)
+        self.assertEqual(set(data["counts"]), {"Active", "Slipping", "At risk"})
+        self.assertLessEqual(len(data["rows"]), 5)
+
+    def test_bad_settings_are_refused(self):
+        for url in ("/api/forecast?months=99", "/api/forecast_items?top=0", "/api/forecast_items?top=abc", "/api/segments?k=1", "/api/segments?k=nine",
+                    "/api/segment_member?member=9999", "/api/churn?as_of=yesterday", "/api/churn?n=0",
+                    "/api/communities?min_lift=nan", "/api/churn_check?horizon=1"):
+            self.assertEqual(self.get(url)[0], 400, url)
+
+    def test_these_addresses_only_read(self):
+        before = self.analytics.overview()
+        for url in ("/api/forecast_items", "/api/segments", "/api/churn"):
+            self.get(url)
+        self.assertEqual(self.analytics.overview(), before)
+        self.assertEqual(self.web.handle("/api/segments", method="POST", body=b"{}")[0], 404)
+
+
 class TestBadInput(FrontendTestCase):
 
     def assert_400(self, url, fragment):

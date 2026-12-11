@@ -128,12 +128,50 @@ class TestAnswers(ChatTestCase):
                                  ("what does lift mean", "lift_meaning"),
                                  ("do customers come back", "repeat"),
                                  ("most common pairs", "top_pairs"),
+                                 ("how are customers grouped into segments", "segments"),
                                  ("hello", "greeting"), ("help", "help")):
             self.assertEqual(self.chat.ask(question)["intent"], intent, question)
 
     def test_every_answer_says_where_it_came_from(self):
         for question in ("how many baskets", "top items", "what goes with tea", "busiest month", "average basket"):
             self.assertTrue(self.chat.ask(question)["source"], question)
+
+
+class TestInsightAnswers(unittest.TestCase):
+    """Forecast and churn need a long history, so these run on the real data (or are skipped)."""
+
+    @unittest.skipUnless(os.path.exists(os.path.join("data", "processed", "supermarket.db")), "no real database")
+    def test_forecast_segments_and_churn_questions(self):
+        db = DatabaseManager(os.path.join("data", "processed", "supermarket.db"))
+        db.connect()
+        repo = BasketRepository(db)
+        chat = ChatAssistant(BasketAnalytics(db), repo,
+                             lambda: ItemGraph.from_baskets([b["items"] for b in repo.search_baskets()]))
+        shop = chat.ask("forecast the next months")
+        item = chat.ask("forecast yogurt for next month")
+        movers = chat.ask("Which items are rising?")
+        segments = chat.ask("what customer segments are there")
+        churn = chat.ask("which customers are at risk of churn")
+        db.close()
+        self.assertEqual((shop["intent"], item["intent"], segments["intent"], churn["intent"]),
+                         ("forecast", "forecast", "segments", "churn"))
+        self.assertEqual(item["item"], "yogurt")
+        self.assertEqual(movers["intent"], "forecast")
+        self.assertIn("by chance", movers["answer"])                 # the multiple-testing warning is stated
+        self.assertEqual(movers["table"]["columns"][:3], ["Item", "Trend", "Slope per month"])
+        self.assertIn("straight line", shop["answer"])               # the regression is explained in words
+        self.assertEqual(len(shop["table"]["rows"]), 3)
+        self.assertIn("backtest", churn["answer"])
+
+    def test_forecast_with_too_little_history_is_a_clear_error_not_a_guess(self):
+        from src.demand_forecaster import ForecastError
+        tiny = ChatTestCase()
+        tiny.setUp()
+        try:
+            with self.assertRaises(ForecastError):
+                tiny.chat.ask("forecast the next months")
+        finally:
+            tiny.tearDown()
 
 
 class TestUnderstanding(ChatTestCase):

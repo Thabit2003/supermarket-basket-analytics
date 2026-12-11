@@ -48,6 +48,10 @@ import numpy as np
 from src.basket_analytics import AnalyticsError
 from src.basket_repository import RepositoryError
 from src.chat_assistant import ChatAssistant
+from src.churn_monitor import ChurnError, ChurnMonitor
+from src.community_detector import CommunityDetector
+from src.customer_segmenter import CustomerSegmenter, SegmentError
+from src.demand_forecaster import DemandForecaster, ForecastError
 from src.graph_algorithms import GraphAlgorithms
 from src.item_graph import GraphError
 from src.query_runner import QueryError, QueryRunner
@@ -58,7 +62,7 @@ PAGE = os.path.join("web", "index.html")
 STATIC_FILES = {
     "/static/style.css": ("style.css", "text/css; charset=utf-8"),
     **{f"/static/{name}": (name, "text/javascript; charset=utf-8")
-       for name in ("app.js", "core.js", "ui.js", "charts.js", "pages.js", "tools.js", "chat.js")},
+       for name in ("app.js", "core.js", "ui.js", "charts.js", "pages.js", "tools.js", "chat.js", "insights.js")},
 }
 MAX_ROWS = 100
 MAX_BODY = 65536                       # a basket edit is tiny; anything bigger is refused
@@ -91,6 +95,10 @@ class WebFrontend:
         self.token = secrets.token_hex(16)   # the secret a page needs to prove it came from us
         self._graph = None           # built the first time it is needed, then reused
         self.assistant = ChatAssistant(analytics, repository, self._get_graph, mission_settings)
+        self.forecaster = DemandForecaster(repository)
+        self.communities = CommunityDetector(self._get_graph)
+        self.segmenter = CustomerSegmenter(repository)
+        self.churn = ChurnMonitor(repository)
 
         # address -> method that answers it
         self.routes = {
@@ -117,6 +125,13 @@ class WebFrontend:
             "/api/item": self.api_item,
             "/api/log": self.api_log,
             "/api/chat": self.api_chat,
+            "/api/forecast": self.api_forecast,
+            "/api/forecast_items": self.api_forecast_items,
+            "/api/communities": self.api_communities,
+            "/api/segments": self.api_segments,
+            "/api/segment_member": self.api_segment_member,
+            "/api/churn": self.api_churn,
+            "/api/churn_check": self.api_churn_check,
         }
 
         # writes: address -> (method, what the log line says)
@@ -168,7 +183,8 @@ class WebFrontend:
         """Call an answer and turn the usual problems into clear JSON errors."""
         try:
             return self._json(200, method(argument))
-        except (AnalyticsError, GraphError, QueryError, RepositoryError, ValueError) as error:
+        except (AnalyticsError, GraphError, QueryError, RepositoryError, ForecastError,
+                SegmentError, ChurnError, ValueError) as error:
             return self._json(400, {"error": str(error)})
         except Exception:                      # a bug: do not leak details to the page
             return self._json(500, {"error": "Something went wrong on the server."})
@@ -457,6 +473,49 @@ class WebFrontend:
     def api_chat(self, params):
         """Answer a plain-English question. It only reads data, so it is a GET like the other readers."""
         return self.assistant.ask(params.get("q", ""), params.get("last_item") or None)
+
+    # ------------------------------------------------------------------
+    # Analysis pages added after the first version
+    # ------------------------------------------------------------------
+    def api_forecast(self, params):
+        item = params.get("item", "").strip().lower() or None
+        return self.forecaster.forecast(item, self._whole_number(params, "months", 3, 1, 12),
+                                        self._whole_number(params, "holdout", 6, 2, 12))
+
+    def api_forecast_items(self, params):
+        return self.forecaster.forecast_items(self._whole_number(params, "top", 20, 1, 200))
+
+    def api_communities(self, params):
+        together, lift, size = 10, 1.2, 3
+        return self.communities.detect(self._whole_number(params, "min_together", together, 1, 100000),
+                                       self._decimal(params, "min_lift", lift, 0, 20),
+                                       self._whole_number(params, "min_size", size, 2, 200))
+
+    def api_segments(self, params):
+        k = self._whole_number(params, "k", 4, 2, 8)
+        result = self.segmenter.segment(k)
+        # the scatter plot only needs three numbers per member; leave the rest out to keep the answer small
+        result["points"] = [[m["recency_days"], m["baskets"], m["avg_basket_size"], m["segment"]]
+                            for m in result.pop("member_segments")]
+        result["elbow"] = self.segmenter.elbow_curve()
+        return result
+
+    def api_segment_member(self, params):
+        return self.segmenter.segment_of(self._whole_number(params, "member", 0, 1, 10**9),
+                                         self._whole_number(params, "k", 4, 2, 8))
+
+    def api_churn(self, params):
+        result = self.churn.assess(self._date(params, "as_of"), self._whole_number(params, "min_visits", 3, 2, 50))
+        status = params.get("status", "")
+        n = self._whole_number(params, "n", 25, 1, MAX_ROWS)
+        rows = [r for r in result["rows"] if not status or r["status"] == status]
+        return {"as_of": result["as_of"], "members_assessed": result["members_assessed"],
+                "counts": result["counts"], "matching": len(rows), "rows": rows[:n]}
+
+    def api_churn_check(self, params):
+        return self.churn.evaluate(self._date(params, "as_of") or "2015-06-30",
+                                   self._whole_number(params, "horizon", 180, 7, 720),
+                                   self._whole_number(params, "min_visits", 3, 2, 50))
 
     def api_log(self, params):
         count = self._whole_number(params, "n", 15, 1, 200)
