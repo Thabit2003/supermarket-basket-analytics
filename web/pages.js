@@ -5,6 +5,7 @@
 */
 import { el, clear, fmt, api, state, router, icon, countUp, skeleton, showError, debounce } from "./core.js";
 import { panel, itemChip, segmented, rangeBar, table, slider, field, emptyState } from "./ui.js";
+import { basketFinder } from "./tools.js";
 import { lineChart, sparkline, ring, barList, columnChart, calendarChart, heatmap, treemap, network } from "./charts.js";
 
 const rangeParams = () => ({ start: state.start, end: state.end });
@@ -94,6 +95,9 @@ export async function dashboard(box) {
     const repeatPanel = panel("Items people buy again", "Share of an item's buyers who bought it on more than one day (items with at least 30 buyers).");
     barList(repeatPanel, repeat.map((x) => ({ label: x.item, value: x.repeat_rate, onClick: () => router.go("explore", x.item), lines: [x.item, `${x.repeat_buyers} of ${x.buyers} buyers came back for it`] })), { format: (v) => fmt(v, 1) + "%" });
     lower.appendChild(memberPanel); lower.appendChild(repeatPanel); body.appendChild(lower);
+
+    // ---- the basket finder: the same date range, plus member / item / size filters
+    const finder = reveal(el("div"), step++); body.appendChild(finder); await basketFinder(finder);
   } catch (e) { clear(body); showError(body, e); }
 }
 
