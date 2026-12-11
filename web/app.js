@@ -6,30 +6,29 @@
 import { el, clear, fmt, api, state, router, icon, hideTip, showError, skeleton } from "./core.js";
 import { button } from "./ui.js";
 import { dashboard, explore, missions, categories } from "./pages.js";
-import { search, manage, sql, reports } from "./tools.js";
+import { manage, sql, reports } from "./tools.js";
 import { chat } from "./chat.js";
 import { forecast, customers } from "./insights.js";
 
 // id, title, one-line description, icon, sidebar group, the function that draws it
 const PAGES = [
-  { id: "dashboard", title: "Dashboard", about: "How the shop is doing: baskets, members, trends and the busiest days.", icon: "dashboard", group: "Analyse", render: dashboard },
+  { id: "dashboard", title: "Dashboard", about: "How the shop is doing: baskets, members, trends and the busiest days. Pick a date range, then find individual baskets at the bottom.", icon: "dashboard", group: "Analyse", render: dashboard },
   { id: "chat", title: "Ask the data", about: "Ask questions in plain English. Every answer is worked out from the database, never guessed.", icon: "sparkle", group: "Analyse", render: chat },
   { id: "explore", title: "Explore an item", about: "Pick any item and see what it is bought with, drawn as a live network.", icon: "explore", group: "Analyse", render: explore },
   { id: "missions", title: "Shopping missions", about: "Groups of items that belong together, found with graph search. Move the sliders and watch them change.", icon: "missions", group: "Analyse", render: missions },
   { id: "categories", title: "Categories", about: "Where the purchases go, and which categories are bought together.", icon: "categories", group: "Analyse", render: categories },
   { id: "forecast", title: "Demand forecast", about: "Time series and linear regression: the next months of baskets for the shop or one item, with a likely range, the fitted trend and a stocking table.", icon: "trend", group: "Predict", render: forecast },
   { id: "customers", title: "Customers", about: "Segments of similar shoppers, and churn alerts checked against what members really did.", icon: "users", group: "Predict", render: customers },
-  { id: "search", title: "Search baskets", about: "Filter every basket by member, item, date or size.", icon: "search", group: "Data", render: search },
-  { id: "manage", title: "Manage baskets", about: "Add, edit and delete baskets. Every change is checked, saved and logged.", icon: "manage", group: "Data", render: manage },
-  { id: "sql", title: "SQL console", about: "Ask the database your own questions. Read-only and safe.", icon: "sql", group: "Data", render: sql },
-  { id: "charts", title: "Report charts", about: "The print-quality charts drawn by Python for the report.", icon: "charts", group: "Export", render: reports },
+  { id: "manage", title: "Edit baskets", about: "Admin only: add, edit and delete baskets. Every change is checked, saved and logged.", icon: "manage", group: "Admin", admin: true, render: manage },
+  { id: "sql", title: "SQL console", about: "Ask the database your own questions. Read-only and safe.", icon: "sql", group: "Tools", render: sql },
+  { id: "charts", title: "Report charts", about: "The print-quality charts drawn by Python for the report.", icon: "charts", group: "Tools", render: reports },
 ];
 const byId = new Map(PAGES.map((p) => [p.id, p]));
 
 // ---------------------------------------------------------------- build the shell
 // Layout (left to right): a narrow icon rail with the four sections, a sidebar with every page
 // and a few live numbers, then the main area: top bar, page header with tabs, and the page itself.
-const GROUPS = [["Analyse", "dashboard"], ["Predict", "trend"], ["Data", "box"], ["Export", "charts"]];
+const GROUPS = [["Analyse", "dashboard"], ["Predict", "trend"], ["Admin", "settings"], ["Tools", "sql"]];
 const root = document.getElementById("app");
 const app = el("div", "", "app"), rail = el("nav", "", "rail"), side = el("aside", "", "sidebar"), main = el("main", "", "main");
 rail.setAttribute("aria-label", "Sections");
@@ -113,7 +112,7 @@ router.go = (id, arg) => {
   heading.textContent = page.title; about.textContent = page.about; document.title = `${page.title} · Basket Atlas`;
   clear(tile); tile.appendChild(icon(page.icon, 24));
   clear(tabs);
-  PAGES.filter((p) => p.group === page.group).forEach((p) => {                 // the pages of this section, as tabs
+  PAGES.filter((p) => p.group === page.group && (!p.admin || state.session.editable || p.id === page.id)).forEach((p) => {   // the pages of this section, as tabs
     const t = el("button", p.title, "tab" + (p.id === page.id ? " on" : "")); t.onclick = () => router.go(p.id); tabs.appendChild(t);
   });
   askBtn.style.display = page.id === "chat" ? "none" : "";
@@ -145,7 +144,7 @@ function openPalette() {
   const close = () => { document.removeEventListener("keydown", onKey, true); overlay.remove(); };
   function build() {
     const q = input.value.trim().toLowerCase(); rows = [];
-    PAGES.filter((p) => !q || p.title.toLowerCase().includes(q)).forEach((p) => rows.push({ ic: p.icon, text: p.title, tag: "page", run: () => router.go(p.id) }));
+    PAGES.filter((p) => (!p.admin || state.session.editable) && (!q || p.title.toLowerCase().includes(q))).forEach((p) => rows.push({ ic: p.icon, text: p.title, tag: "page", run: () => router.go(p.id) }));
     if (/^\d+$/.test(q)) rows.unshift({ ic: "basket", text: `Open basket #${q}`, tag: "basket", run: () => router.go("manage", q) });
     if (q) (state.names || []).filter((n) => n.includes(q)).slice(0, 8).forEach((n) => rows.push({ ic: "tag", text: n, tag: "item", run: () => router.go("explore", n) }));
     at = Math.min(at, Math.max(0, rows.length - 1)); paint();
@@ -176,7 +175,9 @@ document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.
 (async function start() {
   content.appendChild(skeleton(200, 2));
   try { state.session = await api("/api/session"); } catch (e) { state.session = { editable: false, token: "" }; }
-  modeLine.textContent = state.session.editable ? "Can edit baskets" : "Read-only mode"; modeLine.className = state.session.editable ? "ok" : "warn";
+  const admin = state.session.editable;                    // admin mode can edit; read-only mode can only look
+  modeLine.textContent = admin ? "Admin mode" : "Read-only mode"; modeLine.className = admin ? "ok" : "warn";
+  if (!admin) { folders.get("Admin").style.display = "none"; railButtons.get("Admin").style.display = "none"; }
   api("/api/items").then((names) => { state.names = names; }).catch(() => {});
   const wanted = location.hash.slice(1);
   router.go(byId.has(wanted) ? wanted : "dashboard");
