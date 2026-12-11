@@ -156,21 +156,35 @@ export async function explore(box, arg) {
 }
 
 // ====================================================================== Shopping missions
+function banner(kind, text) {
+  const b = el("div", "", "banner " + (kind === "good" ? "good" : "")); b.appendChild(icon(kind === "good" ? "check" : "alert", 18)); b.appendChild(el("span", text));
+  return b;
+}
+
 export async function missions(box) {
-  const settings = { together: 10, lift: 1.5, size: 3 };
+  const settings = { together: 10, lift: 1.5, size: 3, method: 0 };       // method 0 = connected components, 1 = communities
   const intro = panel("What is a shopping mission?", "A mission is a group of items that tend to be bought together: items joined by links that are strong in BOTH ways, bought together often enough and far more than chance. The groups are found again, with breadth-first search, every time you move a slider. Set them loose and unrelated items chain into one huge group.");
   box.appendChild(intro);
   const controls = el("div", "", "row"); controls.style.marginTop = "16px"; box.appendChild(controls);
   const out = el("div"); box.appendChild(out);
   const redraw = debounce(draw, 250);
+  const how = el("div"); how.appendChild(el("div", "Grouping method", "note"));
+  how.appendChild(segmented(["Connected (breadth-first search)", "Communities (modularity)"], (i) => { settings.method = i; redraw(); }));
+  controls.appendChild(how);
   controls.appendChild(slider("Shared baskets at least", 3, 40, 1, settings.together, (v) => { settings.together = v; redraw(); }));
   controls.appendChild(slider("Lift at least", 1, 3, 0.1, settings.lift, (v) => { settings.lift = v; redraw(); }));
   controls.appendChild(slider("Group size at least", 2, 8, 1, settings.size, (v) => { settings.size = v; redraw(); }));
   async function draw() {
     clear(out); out.appendChild(skeleton(300));
     try {
-      const d = await api("/api/missions", { min_together: settings.together, min_lift: settings.lift, min_size: settings.size });
+      const communities = settings.method === 1;
+      const d = await api(communities ? "/api/communities" : "/api/missions", { min_together: settings.together, min_lift: settings.lift, min_size: settings.size });
+      if (communities) d.missions = d.communities.map((c) => ({ ...c, strong_links: c.internal_links }));
       clear(out);
+      if (communities) {                                  // show why this method exists: it beats the older one on the same links
+        const c = d.components, better = d.modularity > c.modularity;
+        out.appendChild(banner(better ? "good" : "plain", `On the same links, communities score a modularity of ${d.modularity} against ${c.modularity} for connected groups (higher means a cleaner split). Connected search finds ${c.count} group${c.count === 1 ? "" : "s"}, the largest with ${c.largest} items; communities cut the weak links that glue real groups together.` + (better ? "" : " Here the links are already clean, so both methods agree closely: raise the settings' looseness (lower the lift) to see the difference.")));
+      }
       const shown = d.missions.slice(0, 12);
       out.appendChild(el("div", `${d.missions.length} mission${d.missions.length === 1 ? "" : "s"} found` + (d.missions.length > shown.length ? ` (the ${shown.length} biggest are drawn)` : "") + ". Drag items around; click one to explore it.", "note"));
       if (!shown.length) { out.appendChild(emptyState("missions", "No groups at these settings. Lower the lift or the shared baskets.")); return; }
