@@ -3,10 +3,12 @@
   and remembers the theme. The pages themselves live in pages.js and tools.js.
   Written with AI assistance, then reviewed and tested by the author.
 */
-import { el, clear, api, state, router, icon, hideTip, showError, skeleton } from "./core.js";
+import { el, clear, fmt, api, state, router, icon, hideTip, showError, skeleton } from "./core.js";
+import { button } from "./ui.js";
 import { dashboard, explore, missions, categories } from "./pages.js";
 import { search, manage, sql, reports } from "./tools.js";
 import { chat } from "./chat.js";
+import { forecast, customers } from "./insights.js";
 
 // id, title, one-line description, icon, sidebar group, the function that draws it
 const PAGES = [
@@ -15,6 +17,8 @@ const PAGES = [
   { id: "explore", title: "Explore an item", about: "Pick any item and see what it is bought with, drawn as a live network.", icon: "explore", group: "Analyse", render: explore },
   { id: "missions", title: "Shopping missions", about: "Groups of items that belong together, found with graph search. Move the sliders and watch them change.", icon: "missions", group: "Analyse", render: missions },
   { id: "categories", title: "Categories", about: "Where the purchases go, and which categories are bought together.", icon: "categories", group: "Analyse", render: categories },
+  { id: "forecast", title: "Demand forecast", about: "Time series and linear regression: the next months of baskets for the shop or one item, with a likely range, the fitted trend and a stocking table.", icon: "trend", group: "Predict", render: forecast },
+  { id: "customers", title: "Customers", about: "Segments of similar shoppers, and churn alerts checked against what members really did.", icon: "users", group: "Predict", render: customers },
   { id: "search", title: "Search baskets", about: "Filter every basket by member, item, date or size.", icon: "search", group: "Data", render: search },
   { id: "manage", title: "Manage baskets", about: "Add, edit and delete baskets. Every change is checked, saved and logged.", icon: "manage", group: "Data", render: manage },
   { id: "sql", title: "SQL console", about: "Ask the database your own questions. Read-only and safe.", icon: "sql", group: "Data", render: sql },
@@ -23,26 +27,79 @@ const PAGES = [
 const byId = new Map(PAGES.map((p) => [p.id, p]));
 
 // ---------------------------------------------------------------- build the shell
+// Layout (left to right): a narrow icon rail with the four sections, a sidebar with every page
+// and a few live numbers, then the main area: top bar, page header with tabs, and the page itself.
+const GROUPS = [["Analyse", "dashboard"], ["Predict", "trend"], ["Data", "box"], ["Export", "charts"]];
 const root = document.getElementById("app");
-const app = el("div", "", "app"), side = el("aside", "", "sidebar"), main = el("main", "", "main");
-const brand = el("div", "", "brand"), logo = el("div", "", "logo"); logo.appendChild(icon("basket", 22)); brand.appendChild(logo);
-const brandText = el("div"); brandText.appendChild(el("b", "Basket Atlas")); brandText.appendChild(el("span", "Supermarket basket analytics")); brand.appendChild(brandText); side.appendChild(brand);
+const app = el("div", "", "app"), rail = el("nav", "", "rail"), side = el("aside", "", "sidebar"), main = el("main", "", "main");
+rail.setAttribute("aria-label", "Sections");
 
-const navButtons = new Map();
-let lastGroup = "";
-PAGES.forEach((p) => {
-  if (p.group !== lastGroup) { side.appendChild(el("div", p.group, "nav-label")); lastGroup = p.group; }
-  const b = el("button", "", "nav-item"); b.dataset.page = p.id; b.appendChild(icon(p.icon, 19)); b.appendChild(el("span", p.title)); b.onclick = () => router.go(p.id);
-  navButtons.set(p.id, b); side.appendChild(b);
+// ---- the icon rail
+const logo = el("div", "", "logo"); logo.appendChild(icon("basket", 22)); rail.appendChild(logo); rail.appendChild(el("div", "", "rail-sep"));
+const railButtons = new Map();
+GROUPS.forEach(([name, ic]) => {
+  const b = el("button", "", "rail-btn"); b.title = name; b.setAttribute("aria-label", name); b.appendChild(icon(ic, 21));
+  b.onclick = () => router.go(PAGES.find((p) => p.group === name).id);
+  railButtons.set(name, b); rail.appendChild(b);
 });
-const foot = el("div", "", "sidebar-foot"), modePill = el("div", "", "pill"), themeBtn = el("button", "", "btn");
-foot.appendChild(modePill); foot.appendChild(themeBtn); side.appendChild(foot);
+const railFoot = el("div", "", "rail-foot"), paletteBtn = el("button", "", "rail-btn");
+paletteBtn.title = "Search (Ctrl K)"; paletteBtn.setAttribute("aria-label", "Search"); paletteBtn.appendChild(icon("command", 20));
+railFoot.appendChild(paletteBtn); rail.appendChild(railFoot);
 
-const topbar = el("div", "", "topbar"), titles = el("div"), heading = el("h1"), about = el("p"); titles.appendChild(heading); titles.appendChild(about);
+// ---- the sidebar: pages as folders, live dataset numbers, the assistant
+const ws = el("div", "", "ws"); ws.appendChild(el("b", "Basket Atlas")); ws.appendChild(el("span", "Supermarket analytics")); side.appendChild(ws);
+side.appendChild(el("div", "Pages", "side-title"));
+const navButtons = new Map(), folders = new Map();
+GROUPS.forEach(([name]) => {
+  const folder = el("div", "", "folder"), head = el("button", "", "folder-head"), body = el("div", "", "folder-body");
+  head.appendChild(icon("folder", 18)); head.appendChild(el("span", name)); const chev = icon("chevron", 15); chev.classList.add("chev"); head.appendChild(chev);
+  head.onclick = () => folder.classList.toggle("shut");
+  PAGES.filter((p) => p.group === name).forEach((p) => {
+    const b = el("button", "", "nav-item"); b.dataset.page = p.id;
+    const tile = el("span", "", "tile"); tile.appendChild(icon(p.icon, 13)); b.appendChild(tile); b.appendChild(el("span", p.title));
+    b.onclick = () => router.go(p.id); navButtons.set(p.id, b); body.appendChild(b);
+  });
+  folder.appendChild(head); folder.appendChild(body); folders.set(name, folder); side.appendChild(folder);
+});
+side.appendChild(el("div", "Dataset", "side-title"));
+const dataset = el("div", "", "dataset"); side.appendChild(dataset);
+const DATASET_ROWS = [["baskets", "Baskets", "blue"], ["members", "Members", "green"], ["items", "Different items", "amber"], ["units", "Units bought", "red"]];
+async function refreshDataset() {                          // the numbers come from the database, never typed in
+  try {
+    const o = (await api("/api/overview")).overview; clear(dataset);
+    DATASET_ROWS.forEach(([key, label, tone]) => {
+      const row = el("div", "", "data-row"); row.appendChild(el("i", "", "swatch-dot tone-" + tone)); row.appendChild(el("span", label)); row.appendChild(el("em", fmt(o[key], 0)));
+      dataset.appendChild(row);
+    });
+  } catch (e) { /* the sidebar numbers are a nicety: leave them as they were */ }
+}
+side.appendChild(el("div", "Assistant", "side-title"));
+const bot = el("button", "", "person"), botAvatar = el("span", "", "person-avatar"), botText = el("span");
+botAvatar.appendChild(icon("sparkle", 18)); botAvatar.appendChild(el("i", "", "online")); botText.appendChild(el("b", "Data assistant")); botText.appendChild(el("small", "Ask in plain English"));
+bot.appendChild(botAvatar); bot.appendChild(botText); bot.onclick = () => router.go("chat"); side.appendChild(bot);
+
+// ---- the top bar and the page header
+const topbar = el("header", "", "topbar");
 const searchBtn = el("button", "", "search-btn"); searchBtn.id = "open-palette"; searchBtn.appendChild(icon("search", 17)); searchBtn.appendChild(el("span", "Search or jump to...")); searchBtn.appendChild(el("kbd", "Ctrl K"));
-topbar.appendChild(titles); topbar.appendChild(searchBtn);
-const content = el("div", "", "content"); content.id = "content"; main.appendChild(topbar); main.appendChild(content);
-app.appendChild(side); app.appendChild(main); root.appendChild(app);
+const chip = el("div", "", "user-chip"), avatar = el("span", "", "user-avatar", ), chipText = el("span"), modeLine = el("small");
+avatar.textContent = "SA"; chipText.appendChild(el("b", "Store analyst")); chipText.appendChild(modeLine); chip.appendChild(avatar); chip.appendChild(chipText);
+topbar.appendChild(searchBtn); topbar.appendChild(chip);
+
+const headWrap = el("div", "", "head-wrap"), pageHead = el("div", "", "page-head"), tile = el("div", "", "page-tile");
+const titles = el("div", "", "page-titles"), heading = el("h1"), about = el("p"); titles.appendChild(heading); titles.appendChild(about);
+const askBtn = button("Ask the data", "primary", "sparkle"); askBtn.onclick = () => router.go("chat");
+const actions = el("div", "", "page-actions"); actions.appendChild(askBtn);
+pageHead.appendChild(tile); pageHead.appendChild(titles); pageHead.appendChild(actions);
+const tabsRow = el("div", "", "tabs-row"), tabs = el("div", "", "tabs"), themeSeg = el("div", "", "seg");
+const themeButtons = {};
+[["light", "sun", "Light"], ["dark", "moon", "Dark"]].forEach(([name, ic, label]) => {
+  const b = el("button", "", "seg-btn"); b.appendChild(icon(ic, 14)); b.appendChild(el("span", label)); b.onclick = () => setTheme(name);
+  themeButtons[name] = b; themeSeg.appendChild(b);
+});
+tabsRow.appendChild(tabs); tabsRow.appendChild(themeSeg); headWrap.appendChild(pageHead); headWrap.appendChild(tabsRow);
+const content = el("div", "", "content"); content.id = "content";
+main.appendChild(topbar); main.appendChild(headWrap); main.appendChild(content);
+app.appendChild(rail); app.appendChild(side); app.appendChild(main); root.appendChild(app);
 
 // ---------------------------------------------------------------- router
 let renderToken = 0;                                       // so a slow page cannot draw over a newer one
@@ -51,23 +108,31 @@ router.go = (id, arg) => {
   hideTip(); renderToken++;
   const mine = renderToken;
   navButtons.forEach((b, key) => b.classList.toggle("on", key === page.id));
+  railButtons.forEach((b, key) => b.classList.toggle("on", key === page.group));
+  folders.forEach((f, key) => { if (key === page.group) f.classList.remove("shut"); });
   heading.textContent = page.title; about.textContent = page.about; document.title = `${page.title} · Basket Atlas`;
+  clear(tile); tile.appendChild(icon(page.icon, 24));
+  clear(tabs);
+  PAGES.filter((p) => p.group === page.group).forEach((p) => {                 // the pages of this section, as tabs
+    const t = el("button", p.title, "tab" + (p.id === page.id ? " on" : "")); t.onclick = () => router.go(p.id); tabs.appendChild(t);
+  });
+  askBtn.style.display = page.id === "chat" ? "none" : "";
   if (location.hash.slice(1) !== page.id) history.replaceState(null, "", "#" + page.id);
   window.scrollTo({ top: 0 });
   clear(content);
+  refreshDataset();
   Promise.resolve(page.render(content, arg)).catch((e) => { if (mine === renderToken) { clear(content); showError(content, e); } });
 };
 window.addEventListener("hashchange", () => { const id = location.hash.slice(1); if (byId.has(id)) router.go(id); });
 
-// ---------------------------------------------------------------- theme
+// ---------------------------------------------------------------- theme (light is the default)
 function setTheme(name) {
   document.documentElement.setAttribute("data-theme", name);
-  clear(themeBtn); themeBtn.appendChild(icon(name === "dark" ? "sun" : "moon", 16)); themeBtn.appendChild(el("span", name === "dark" ? "Light mode" : "Dark mode"));
+  Object.entries(themeButtons).forEach(([key, b]) => b.classList.toggle("on", key === name));
   try { localStorage.setItem("theme", name); } catch (e) { /* private mode: just do not remember it */ }
 }
 let saved = null; try { saved = localStorage.getItem("theme"); } catch (e) { /* ignore */ }
-setTheme(saved || (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
-themeBtn.onclick = () => setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+setTheme(saved === "dark" ? "dark" : "light");
 
 // ---------------------------------------------------------------- command palette (Ctrl+K)
 function openPalette() {
@@ -104,15 +169,14 @@ function openPalette() {
   overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) close(); });
   document.addEventListener("keydown", onKey, true); input.addEventListener("input", () => { at = 0; build(); }); build();
 }
-searchBtn.onclick = openPalette;
+searchBtn.onclick = openPalette; paletteBtn.onclick = openPalette;
 document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); } });
 
 // ---------------------------------------------------------------- start
 (async function start() {
   content.appendChild(skeleton(200, 2));
   try { state.session = await api("/api/session"); } catch (e) { state.session = { editable: false, token: "" }; }
-  modePill.className = "pill " + (state.session.editable ? "ok" : "warn");
-  modePill.appendChild(el("span", "", "dot")); modePill.appendChild(el("span", state.session.editable ? "Editing enabled" : "Read-only mode"));
+  modeLine.textContent = state.session.editable ? "Can edit baskets" : "Read-only mode"; modeLine.className = state.session.editable ? "ok" : "warn";
   api("/api/items").then((names) => { state.names = names; }).catch(() => {});
   const wanted = location.hash.slice(1);
   router.go(byId.has(wanted) ? wanted : "dashboard");

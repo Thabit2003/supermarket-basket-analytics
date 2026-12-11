@@ -4,7 +4,7 @@
 */
 import { el, clear, fmt, state, router, icon, debounce } from "./core.js";
 
-// A panel (glass card) with a title and an optional explanation. Returns {panel, body}.
+// A panel (white card) with a title and an optional explanation. Returns {panel, body}.
 export function panel(title, note, extraClass = "") {
   const box = el("div", "", "panel " + extraClass);
   if (title) box.appendChild(el("h2", title));
@@ -14,7 +14,9 @@ export function panel(title, note, extraClass = "") {
 
 // An item name you can click to jump to the Explore page.
 export function itemChip(name) {
-  const chip = el("button", name, "chip");
+  let hash = 0;                                      // the same item always gets the same pastel colour
+  for (const ch of String(name)) hash = (hash * 31 + ch.charCodeAt(0)) % 997;
+  const chip = el("button", name, "chip tone" + (hash % 5));
   chip.onclick = () => router.go("explore", name);
   return chip;
 }
