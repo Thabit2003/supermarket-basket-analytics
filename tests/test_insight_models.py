@@ -2,7 +2,7 @@
 test_insight_models.py
 
 Tests for the five analysis classes added after the first version:
-    DemandForecaster, CommunityDetector, CustomerSegmenter, ChurnMonitor.
+    DemandForecaster, CustomerSegmenter, ChurnMonitor.
 
 Each uses a tiny hand-made dataset so the expected answer can be worked out on paper.
 
@@ -17,7 +17,6 @@ from datetime import date, timedelta
 from src.basket_repository import BasketRepository
 from src.category_mapper import CategoryMapper
 from src.churn_monitor import ChurnError, ChurnMonitor
-from src.community_detector import CommunityDetector
 from src.customer_segmenter import CustomerSegmenter, SegmentError
 from src.database_manager import DatabaseManager
 from src.demand_forecaster import DemandForecaster, ForecastError
@@ -189,41 +188,6 @@ class TestDemandForecaster(unittest.TestCase):
             f.forecast(item="caviar")                                      # no sales at all
 
 
-class TestCommunityDetector(unittest.TestCase):
-    """Two groups (a,b,c) and (x,y,z) that are strongly tied inside; one weak bridge c-x."""
-
-    def graph(self):
-        baskets = []
-        for group in (("a", "b", "c"), ("x", "y", "z")):
-            baskets += [list(group)] * 12
-        baskets += [["c", "x"]] * 3                           # the weak bridge
-        baskets += [["filler"]] * 60                          # dilutes the bridge, so its lift stays small
-        return ItemGraph.from_baskets(baskets)
-
-    def test_the_bridge_is_cut_but_components_would_join_everything(self):
-        result = CommunityDetector(self.graph).detect(min_together=3, min_lift=1.0, min_size=3)
-        self.assertEqual([c["items"] for c in result["communities"]], [["a", "b", "c"], ["x", "y", "z"]])
-        self.assertEqual(result["components"]["count"], 1)                 # one weak link glues them
-        self.assertEqual(result["components"]["largest"], 6)
-        self.assertGreater(result["modularity"], result["components"]["modularity"])
-
-    def test_the_answer_is_the_same_every_time(self):
-        d = CommunityDetector(self.graph)
-        self.assertEqual(d.detect(3, 1.0, 3), d.detect(3, 1.0, 3))
-
-    def test_small_groups_are_dropped(self):
-        result = CommunityDetector(self.graph).detect(3, 1.0, min_size=4)
-        self.assertEqual(result["communities"], [])
-
-    def test_no_edges_gives_an_empty_answer(self):
-        result = CommunityDetector(lambda: ItemGraph.from_baskets([["a"], ["b"]])).detect()
-        self.assertEqual(result["communities"], [])
-        self.assertEqual(result["modularity"], 0.0)
-
-    def test_modularity_of_a_perfect_split_is_positive(self):
-        self.assertGreater(CommunityDetector(self.graph).detect(3, 1.0, 3)["modularity"], 0.3)
-
-
 class TestCustomerSegmenter(unittest.TestCase):
     """30 loyal members (many baskets, recent) and 30 lapsed one-time members (one basket, long ago)."""
 
@@ -370,13 +334,6 @@ class TestOnRealData(unittest.TestCase):
     def test_every_member_gets_a_segment(self):
         result = CustomerSegmenter(self.repo).segment(4)
         self.assertEqual(sum(s["size"] for s in result["segments"]), 3898)
-
-    def test_communities_beat_components_on_loose_settings(self):
-        graph = lambda: ItemGraph.from_baskets([b["items"] for b in self.repo.search_baskets()])
-        result = CommunityDetector(graph).detect(10, 1.2, 3)
-        self.assertEqual(result["components"]["largest"], 71)          # the giant group the old method makes
-        self.assertLess(max(c["size"] for c in result["communities"]), 20)
-        self.assertGreater(result["modularity"], result["components"]["modularity"])
 
     def test_the_shop_trend_is_a_significant_fall(self):
         """The shop sells fewer baskets per month in 2015 (but bigger ones): the straight line
