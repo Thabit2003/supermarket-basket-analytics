@@ -1,5 +1,5 @@
 /*
-  tools.js: the hands-on pages: the basket finder (on the Dashboard), Manage baskets (add / edit / delete), SQL console, Report charts.
+  tools.js: the hands-on pages: the basket finder with its SQL tab (on the Dashboard), Manage baskets (add / edit / delete), Report charts.
   Written with AI assistance, then reviewed and tested by the author.
 
   Every change goes to the server as a POST with the session token; the server checks the
@@ -7,7 +7,7 @@
   Nothing here is trusted to be correct just because the page says so.
 */
 import { el, clear, fmt, api, post, state, router, icon, toast, confirmDialog, showError, skeleton } from "./core.js";
-import { panel, itemChip, button, field, table, emptyState } from "./ui.js";
+import { panel, itemChip, button, field, table, emptyState, segmented } from "./ui.js";
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 function textInput(type, value = "", width = "") { const i = el("input"); i.type = type; i.value = value; if (width) i.style.width = width; return i; }
@@ -18,17 +18,25 @@ async function itemList() {                                      // a hidden <da
 }
 function itemInput(value = "", placeholder = "item name") { const i = textInput("text", value); i.setAttribute("list", "item-names"); i.placeholder = placeholder; return i; }
 
-// ====================================================================== Basket finder (lives at the bottom of the Dashboard)
-// The dashboard's own date range narrows the search too, so one set of dates filters the charts and the table.
+// ====================================================================== Find baskets (Dashboard): filters or SQL
+// One panel, two ways in. "Filters" is for everyone; "SQL" is for people who know SQL and want their own question answered.
+// The dashboard's date range narrows the filters too, so one set of dates drives the charts and the table.
 export async function basketFinder(box) {
   await itemList();
+  const card = panel("Find baskets", "Filter the baskets in the date range above, or switch to SQL and ask the database your own question.");
+  const filters = el("div"), sqlBox = el("div"); sqlBox.style.display = "none";
+  const tabs = segmented(["Filters", "SQL"], (i) => { filters.style.display = i === 0 ? "" : "none"; sqlBox.style.display = i === 1 ? "" : "none"; });
+  tabs.style.marginBottom = "14px";
+  card.appendChild(tabs); card.appendChild(filters); card.appendChild(sqlBox); box.appendChild(card);
+  filterPane(filters); sqlPane(sqlBox);
+}
+
+function filterPane(host) {
   const fields = {}, row = el("div", "", "row"), editable = state.session.editable;
   [["member", "Member number", "number", "140px"], ["item", "Contains item", "text", "200px"], ["min_size", "At least this many items", "number", "190px"]]
     .forEach(([key, label, type, width]) => { const i = textInput(type, "", width); if (key === "item") i.setAttribute("list", "item-names"); fields[key] = i; row.appendChild(field(label, i)); });
   const go = button("Filter", "primary", "search"), reset = button("Clear", "", "x"); row.appendChild(go); row.appendChild(reset);
-  const out = el("div");
-  const card = panel("Find baskets", "Filter every basket in the date range above by member, item or size.");
-  card.appendChild(row); card.appendChild(out); box.appendChild(card);
+  const out = el("div"); host.appendChild(row); host.appendChild(out);
   async function run() {
     clear(out); out.appendChild(skeleton(220));
     const params = { limit: 100 }; Object.entries(fields).forEach(([k, i]) => { if (i.value) params[k] = i.value; });
@@ -44,6 +52,47 @@ export async function basketFinder(box) {
   }
   go.onclick = run; reset.onclick = () => { Object.values(fields).forEach((i) => (i.value = "")); run(); };
   Object.values(fields).forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); }));
+  run();
+}
+
+async function sqlPane(host) {
+  host.appendChild(el("div", "One SELECT statement. The database refuses any change, and at most 200 rows come back. Press Ctrl+Enter to run. The date range above does not apply here: write the dates into your query.", "note"));
+  const area = el("textarea");
+  area.value = "SELECT c.name AS category, COUNT(*) AS purchases\nFROM basket_items b\nJOIN items i ON i.item_id = b.item_id\nJOIN categories c ON c.category_id = i.category_id\nGROUP BY c.category_id\nORDER BY purchases DESC";
+  area.spellcheck = false; host.appendChild(area);
+  const row = el("div", "", "row"); row.style.margin = "14px 0 0";
+  const go = button("Run query", "primary", "sql"), save = button("Download CSV", "", "download"); row.appendChild(go); row.appendChild(save); host.appendChild(row);
+  const out = el("div"); out.style.marginTop = "18px";
+  let last = null;
+  async function run() {
+    clear(out); last = null;
+    try {
+      const d = await api("/api/sql", { q: area.value }); last = d;
+      out.appendChild(el("div", `${d.rows.length} row${d.rows.length === 1 ? "" : "s"}` + (d.cut_short ? ` (cut short at ${d.max_rows})` : ""), "note"));
+      const numeric = (c) => d.rows.length > 0 && typeof d.rows[0][c] === "number";
+      out.appendChild(table(d.rows, d.columns.map((c) => ({ label: c, key: c, num: numeric(c), raw: !numeric(c) }))));
+    } catch (e) { showError(out, e); }
+  }
+  // what the database looks like, so nobody has to know our code to write a query; click a table to start from it
+  host.appendChild(el("div", "Tables (click one to start a query)", "note")); host.lastChild.style.margin = "16px 0 6px";
+  const schema = el("div", "", "schema"); host.appendChild(schema);
+  try {
+    (await api("/api/sql_schema")).forEach((t) => {
+      const b = el("button", "", "schema-table"); b.appendChild(el("b", t.table)); b.appendChild(el("span", t.columns.map((c) => c.name).join(", ")));
+      b.onclick = () => { area.value = `SELECT * FROM ${t.table} LIMIT 20`; run(); }; schema.appendChild(b);
+    });
+  } catch (e) { /* the table list is optional */ }
+  const chips = el("div"); chips.style.marginTop = "8px";
+  try { (await api("/api/sql_examples")).forEach((e) => { const c = el("button", e.title, "chip"); c.onclick = () => { area.value = e.sql; run(); }; chips.appendChild(c); }); } catch (e) { /* examples are optional */ }
+  host.appendChild(el("div", "Examples", "note")); host.lastChild.style.margin = "16px 0 4px"; host.appendChild(chips); host.appendChild(out);
+  save.onclick = () => {
+    if (!last) return;
+    // a leading = + - @ would be run as a formula by a spreadsheet, so those cells get a quote in front
+    const cell = (v) => { let t = v === null || v === undefined ? "" : String(v); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+    const text = [last.columns.map(cell).join(",")].concat(last.rows.map((r) => last.columns.map((c) => cell(r[c])).join(","))).join("\r\n");
+    const link = el("a"); link.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); link.download = "query_result.csv"; link.click(); URL.revokeObjectURL(link.href);
+  };
+  go.onclick = run; area.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) run(); });
   run();
 }
 
@@ -194,39 +243,6 @@ export async function manage(box, arg) {
   right.appendChild(emptyState("manage", editable ? "Pick a basket on the left to edit it, or create a new one." : "Pick a basket on the left to look at it."));
   runFind(); loadLog();
   if (arg) openBasket(arg);
-}
-
-// ====================================================================== SQL console
-export async function sql(box) {
-  const card = panel("Read-only SQL console", "One SELECT statement; the database refuses any change; at most 200 rows. Press Ctrl+Enter to run."); card.classList.add("reveal");
-  const area = el("textarea");
-  area.value = "SELECT c.name AS category, COUNT(*) AS purchases\nFROM basket_items b\nJOIN items i ON i.item_id = b.item_id\nJOIN categories c ON c.category_id = i.category_id\nGROUP BY c.category_id\nORDER BY purchases DESC";
-  area.spellcheck = false; card.appendChild(area);
-  const row = el("div", "", "row"); row.style.margin = "14px 0 0";
-  const go = button("Run query", "primary", "sql"), save = button("Download CSV", "", "download"); row.appendChild(go); row.appendChild(save); card.appendChild(row);
-  const chips = el("div"); chips.style.marginTop = "8px";
-  try { (await api("/api/sql_examples")).forEach((e) => { const c = el("button", e.title, "chip"); c.onclick = () => { area.value = e.sql; run(); }; chips.appendChild(c); }); } catch (e) { /* examples are optional */ }
-  card.appendChild(el("div", "Examples", "note")); card.lastChild.style.margin = "16px 0 4px"; card.appendChild(chips); box.appendChild(card);
-  const out = el("div"); out.style.marginTop = "18px"; box.appendChild(out);
-  let last = null;
-  async function run() {
-    clear(out); last = null;
-    try {
-      const d = await api("/api/sql", { q: area.value }); last = d;
-      const result = panel("", `${d.rows.length} row${d.rows.length === 1 ? "" : "s"}` + (d.cut_short ? ` (cut short at ${d.max_rows})` : "")); result.classList.add("reveal");
-      const numeric = (c) => d.rows.length > 0 && typeof d.rows[0][c] === "number";
-      result.appendChild(table(d.rows, d.columns.map((c) => ({ label: c, key: c, num: numeric(c), raw: !numeric(c) })))); out.appendChild(result);
-    } catch (e) { showError(out, e); }
-  }
-  save.onclick = () => {
-    if (!last) return;
-    // a leading = + - @ would be run as a formula by a spreadsheet, so those cells get a quote in front
-    const cell = (v) => { let t = v === null || v === undefined ? "" : String(v); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
-    const text = [last.columns.map(cell).join(",")].concat(last.rows.map((r) => last.columns.map((c) => cell(r[c])).join(","))).join("\r\n");
-    const link = el("a"); link.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); link.download = "query_result.csv"; link.click(); URL.revokeObjectURL(link.href);
-  };
-  go.onclick = run; area.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) run(); });
-  run();
 }
 
 // ====================================================================== Report charts (drawn by Python)
