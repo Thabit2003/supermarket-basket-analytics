@@ -61,6 +61,18 @@ class QueryRunner:
     def __init__(self, database):
         self.database = database
 
+    def schema(self):
+        """The tables and their columns, as [{"table", "columns": [{"name", "type"}]}].
+        Read from SQLite itself, so it can never disagree with the real database."""
+        connection = self.database.connection
+        if connection is None:
+            raise QueryError("The database is not open.")
+        names = [row[0] for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+        return [{"table": name,
+                 "columns": [{"name": c[1], "type": c[2]} for c in connection.execute(f"PRAGMA table_info({name})")]}
+                for name in names]
+
     def check(self, sql):
         """Return the cleaned SQL text, or raise QueryError if it is not allowed."""
         text = str(sql).strip()

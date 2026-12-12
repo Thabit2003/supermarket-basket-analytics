@@ -208,6 +208,12 @@ class TestQueryRunner(unittest.TestCase):
         table, _ = self.runner.run("SELECT 1 AS one;")
         self.assertEqual(table.loc[0, "one"], 1)
 
+    def test_the_schema_lists_every_table_with_its_columns(self):
+        tables = {t["table"]: [c["name"] for c in t["columns"]] for t in self.runner.schema()}
+        self.assertEqual(set(tables), {"basket_items", "categories", "items", "members", "transactions"})
+        self.assertIn("purchase_date", tables["transactions"])
+        self.assertIn("name", tables["items"])
+
     def test_every_ready_made_query_runs(self):
         for key, (title, sql) in QueryRunner.EXAMPLES.items():
             table, _ = self.runner.run(sql)

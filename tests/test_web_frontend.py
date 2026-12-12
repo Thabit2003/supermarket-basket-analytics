@@ -175,12 +175,6 @@ class TestInsightEndpoints(FrontendTestCase):
         self.assertIn("months", data["error"])
         self.assertEqual(self.get_json("/api/forecast_items")[0], 400)
 
-    def test_communities(self):
-        status, data = self.get_json("/api/communities?min_together=2&min_lift=0.5&min_size=2")
-        self.assertEqual(status, 200)
-        self.assertIn("modularity", data)
-        self.assertIn("components", data)
-
     def test_segments_give_compact_points(self):
         status, data = self.get_json("/api/segments?k=2")
         self.assertEqual(status, 200)
@@ -199,7 +193,7 @@ class TestInsightEndpoints(FrontendTestCase):
     def test_bad_settings_are_refused(self):
         for url in ("/api/forecast?months=99", "/api/forecast_items?top=0", "/api/forecast_items?top=abc", "/api/segments?k=1", "/api/segments?k=nine",
                     "/api/segment_member?member=9999", "/api/churn?as_of=yesterday", "/api/churn?n=0",
-                    "/api/communities?min_lift=nan", "/api/churn_check?horizon=1"):
+                    "/api/churn_check?horizon=1"):
             self.assertEqual(self.get(url)[0], 400, url)
 
     def test_these_addresses_only_read(self):
@@ -266,6 +260,11 @@ class TestSql(FrontendTestCase):
     def test_examples_are_listed(self):
         _, data = self.get_json("/api/sql_examples")
         self.assertEqual(len(data), len(QueryRunner.EXAMPLES))
+
+    def test_the_schema_is_listed(self):
+        status, data = self.get_json("/api/sql_schema")
+        self.assertEqual(status, 200)
+        self.assertIn("transactions", [t["table"] for t in data])
 
 
 class TestFilesAndCharts(FrontendTestCase):

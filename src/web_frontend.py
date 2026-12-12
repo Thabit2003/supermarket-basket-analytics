@@ -49,7 +49,6 @@ from src.basket_analytics import AnalyticsError
 from src.basket_repository import RepositoryError
 from src.chat_assistant import ChatAssistant
 from src.churn_monitor import ChurnError, ChurnMonitor
-from src.community_detector import CommunityDetector
 from src.customer_segmenter import CustomerSegmenter, SegmentError
 from src.demand_forecaster import DemandForecaster, ForecastError
 from src.graph_algorithms import GraphAlgorithms
@@ -96,7 +95,6 @@ class WebFrontend:
         self._graph = None           # built the first time it is needed, then reused
         self.assistant = ChatAssistant(analytics, repository, self._get_graph, mission_settings)
         self.forecaster = DemandForecaster(repository)
-        self.communities = CommunityDetector(self._get_graph)
         self.segmenter = CustomerSegmenter(repository)
         self.churn = ChurnMonitor(repository)
 
@@ -114,6 +112,7 @@ class WebFrontend:
             "/api/search": self.api_search,
             "/api/sql": self.api_sql,
             "/api/sql_examples": self.api_sql_examples,
+            "/api/sql_schema": self.api_sql_schema,
             "/api/charts": self.api_charts,
             "/api/categories": self.api_categories,
             "/api/category_lift": self.api_category_lift,
@@ -127,7 +126,6 @@ class WebFrontend:
             "/api/chat": self.api_chat,
             "/api/forecast": self.api_forecast,
             "/api/forecast_items": self.api_forecast_items,
-            "/api/communities": self.api_communities,
             "/api/segments": self.api_segments,
             "/api/segment_member": self.api_segment_member,
             "/api/churn": self.api_churn,
@@ -388,6 +386,10 @@ class WebFrontend:
     def api_sql_examples(self, params):
         return [{"title": title, "sql": sql} for title, sql in QueryRunner.EXAMPLES.values()]
 
+    def api_sql_schema(self, params):
+        """The tables and columns, so someone who knows SQL can write a query without our code."""
+        return self.query_runner.schema()
+
     def api_categories(self, params):
         return self._table(self.analytics.category_frequency(*self._range(params)))
 
@@ -484,12 +486,6 @@ class WebFrontend:
 
     def api_forecast_items(self, params):
         return self.forecaster.forecast_items(self._whole_number(params, "top", 20, 1, 200))
-
-    def api_communities(self, params):
-        together, lift, size = 10, 1.2, 3
-        return self.communities.detect(self._whole_number(params, "min_together", together, 1, 100000),
-                                       self._decimal(params, "min_lift", lift, 0, 20),
-                                       self._whole_number(params, "min_size", size, 2, 200))
 
     def api_segments(self, params):
         k = self._whole_number(params, "k", 4, 2, 8)
