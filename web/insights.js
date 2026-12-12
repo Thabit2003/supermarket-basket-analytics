@@ -83,31 +83,6 @@ function signedColumns(box, rows, o = {}) {
   box.appendChild(s);
 }
 
-function regressionPanel(d) {
-  const t = d.trend, mdl = d.model;
-  const p = reveal(panel("The regression behind it", "Ordinary least squares (OLS): a straight line y = a + b·t through the monthly counts, where t is the month number. The slope b is how many baskets per month the shop gains or loses."), 3);
-  const sentence = t.slope_t === null ? "The line fits the history exactly, so there is no error to measure." :
-    t.slope_significant
-      ? `The slope is ${fmt(t.slope, 1)} baskets per month (t = ${fmt(t.slope_t, 2)}). A t-statistic beyond about 2 means the slope is unlikely to be zero by chance, so there IS a trend.`
-      : `The slope is ${fmt(t.slope, 1)} baskets per month (t = ${fmt(t.slope_t, 2)}). A t-statistic inside about ±2 means this could easily be noise, so there is NO clear trend.`;
-  p.appendChild(el("div", sentence, "note"));
-  const facts = el("div", "", "row"); facts.style.margin = "12px 0"; facts.style.gap = "26px";
-  [["R²", t.r2, "the share of the ups and downs the line explains"], ["Adjusted R²", t.adjusted_r2, "R² corrected for how many terms were used"],
-   ["Residual std", t.residual_std, "the typical miss, in baskets"], ["Durbin-Watson", t.durbin_watson, "near 2 = misses are independent; well below 2 = a pattern is left"]].forEach(([name, value, about]) => {
-    const card = el("div", "", "stat"); card.style.maxWidth = "190px"; card.title = about;
-    card.appendChild(el("b", value === null ? "n/a" : fmt(value, 2))); card.appendChild(el("span", `${name}: ${about}`)); facts.appendChild(card);
-  });
-  p.appendChild(facts);
-  if (t.durbin_watson !== null && t.durbin_watson < 1.6)
-    p.appendChild(banner("warn", `Durbin-Watson is ${fmt(t.durbin_watson, 2)}, well below 2: the misses are not random, they follow a pattern. A single straight line is too simple for this history (for example a sudden shift in the level, not a smooth trend), so trust the trend's direction more than its exact size.`));
-  const best = mdl.method;
-  p.appendChild(el("div", `Best regression in the backtest: ${best} (${mdl.parameters} terms fitted to ${mdl.observations} months).`, "note"));
-  p.lastChild.style.margin = "14px 0 8px";
-  p.appendChild(table(mdl.terms, [{ label: "Term", key: "term", raw: true }, { label: "Coefficient", key: "coefficient", num: true },
-    { label: "Std error", key: "std_error", num: true }, { label: "t", key: "t", num: true }]));
-  return p;
-}
-
 function stockingPanel() {
   const p = reveal(panel("What to stock next month", "One straight line per item, fitted to its monthly basket counts. An item is called rising or falling only if its slope is significant (|t| above 2); otherwise its forecast is its recent 3-month average."), 5);
   p.style.marginTop = "18px"; p.appendChild(skeleton(180));
@@ -161,7 +136,6 @@ export async function forecast(box) {
         { label: "Month", key: "month", raw: true }, { label: "Actual", key: "actual", num: true }, { label: "Predicted", key: "predicted", num: true }, { label: "Error", key: "error", num: true }]));
       grid.appendChild(back);
 
-      const reg = regressionPanel(d); reg.style.marginTop = "18px"; out.appendChild(reg);
       const grid2 = el("div", "", "grid g2"); grid2.style.marginTop = "18px"; out.appendChild(grid2);
       const season = reveal(panel("Seasonal pattern", `After removing the straight line, how far each calendar month usually sits above or below it. The noise left over has a standard deviation of ${fmt(d.decomposition.noise_std, 1)} baskets.`), 4);
       signedColumns(season, d.decomposition.seasonal.map((x) => ({ label: x.month, value: x.effect, lines: [x.month, `${x.effect >= 0 ? "+" : ""}${fmt(x.effect, 1)} baskets from the trend`] })), { label: "Seasonal effect by month" });

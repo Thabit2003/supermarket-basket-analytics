@@ -3,10 +3,10 @@
   and remembers the theme. The pages themselves live in pages.js and tools.js.
   Written with AI assistance, then reviewed and tested by the author.
 */
-import { el, clear, fmt, api, state, router, icon, hideTip, showError, skeleton } from "./core.js";
+import { el, clear, api, state, router, icon, hideTip, showError, skeleton } from "./core.js";
 import { button } from "./ui.js";
 import { dashboard, explore, missions, categories } from "./pages.js";
-import { manage, sql, reports } from "./tools.js";
+import { manage, reports } from "./tools.js";
 import { chat } from "./chat.js";
 import { forecast, customers } from "./insights.js";
 
@@ -20,15 +20,14 @@ const PAGES = [
   { id: "forecast", title: "Demand forecast", about: "Time series and linear regression: the next months of baskets for the shop or one item, with a likely range, the fitted trend and a stocking table.", icon: "trend", group: "Predict", render: forecast },
   { id: "customers", title: "Customers", about: "Segments of similar shoppers, and churn alerts checked against what members really did.", icon: "users", group: "Predict", render: customers },
   { id: "manage", title: "Edit baskets", about: "Admin only: add, edit and delete baskets. Every change is checked, saved and logged.", icon: "manage", group: "Admin", admin: true, render: manage },
-  { id: "sql", title: "SQL console", about: "Ask the database your own questions. Read-only and safe.", icon: "sql", group: "Tools", render: sql },
-  { id: "charts", title: "Report charts", about: "The print-quality charts drawn by Python for the report.", icon: "charts", group: "Tools", render: reports },
+  { id: "charts", title: "Report charts", about: "The print-quality charts drawn by Python for the report.", icon: "charts", group: "Export", render: reports },
 ];
 const byId = new Map(PAGES.map((p) => [p.id, p]));
 
 // ---------------------------------------------------------------- build the shell
 // Layout (left to right): a narrow icon rail with the four sections, a sidebar with every page
 // and a few live numbers, then the main area: top bar, page header with tabs, and the page itself.
-const GROUPS = [["Analyse", "dashboard"], ["Predict", "trend"], ["Admin", "settings"], ["Tools", "sql"]];
+const GROUPS = [["Analyse", "dashboard"], ["Predict", "trend"], ["Admin", "settings"], ["Export", "charts"]];
 const root = document.getElementById("app");
 const app = el("div", "", "app"), rail = el("nav", "", "rail"), side = el("aside", "", "sidebar"), main = el("main", "", "main");
 rail.setAttribute("aria-label", "Sections");
@@ -46,7 +45,8 @@ paletteBtn.title = "Search (Ctrl K)"; paletteBtn.setAttribute("aria-label", "Sea
 railFoot.appendChild(paletteBtn); rail.appendChild(railFoot);
 
 // ---- the sidebar: pages as folders, live dataset numbers, the assistant
-const ws = el("div", "", "ws"); ws.appendChild(el("b", "Basket Atlas")); ws.appendChild(el("span", "Supermarket analytics")); side.appendChild(ws);
+const ws = el("div", "", "ws"); ws.appendChild(el("b", "Basket Atlas")); ws.appendChild(el("span", "Supermarket analytics"));
+const modeLine = el("small", "", "mode-badge"); ws.appendChild(modeLine); side.appendChild(ws);
 side.appendChild(el("div", "Pages", "side-title"));
 const navButtons = new Map(), folders = new Map();
 GROUPS.forEach(([name]) => {
@@ -60,30 +60,12 @@ GROUPS.forEach(([name]) => {
   });
   folder.appendChild(head); folder.appendChild(body); folders.set(name, folder); side.appendChild(folder);
 });
-side.appendChild(el("div", "Dataset", "side-title"));
-const dataset = el("div", "", "dataset"); side.appendChild(dataset);
-const DATASET_ROWS = [["baskets", "Baskets", "blue"], ["members", "Members", "green"], ["items", "Different items", "amber"], ["units", "Units bought", "red"]];
-async function refreshDataset() {                          // the numbers come from the database, never typed in
-  try {
-    const o = (await api("/api/overview")).overview; clear(dataset);
-    DATASET_ROWS.forEach(([key, label, tone]) => {
-      const row = el("div", "", "data-row"); row.appendChild(el("i", "", "swatch-dot tone-" + tone)); row.appendChild(el("span", label)); row.appendChild(el("em", fmt(o[key], 0)));
-      dataset.appendChild(row);
-    });
-  } catch (e) { /* the sidebar numbers are a nicety: leave them as they were */ }
-}
 side.appendChild(el("div", "Assistant", "side-title"));
 const bot = el("button", "", "person"), botAvatar = el("span", "", "person-avatar"), botText = el("span");
 botAvatar.appendChild(icon("sparkle", 18)); botAvatar.appendChild(el("i", "", "online")); botText.appendChild(el("b", "Data assistant")); botText.appendChild(el("small", "Ask in plain English"));
 bot.appendChild(botAvatar); bot.appendChild(botText); bot.onclick = () => router.go("chat"); side.appendChild(bot);
 
-// ---- the top bar and the page header
-const topbar = el("header", "", "topbar");
-const searchBtn = el("button", "", "search-btn"); searchBtn.id = "open-palette"; searchBtn.appendChild(icon("search", 17)); searchBtn.appendChild(el("span", "Search or jump to...")); searchBtn.appendChild(el("kbd", "Ctrl K"));
-const chip = el("div", "", "user-chip"), avatar = el("span", "", "user-avatar", ), chipText = el("span"), modeLine = el("small");
-avatar.textContent = "SA"; chipText.appendChild(el("b", "Store analyst")); chipText.appendChild(modeLine); chip.appendChild(avatar); chip.appendChild(chipText);
-topbar.appendChild(searchBtn); topbar.appendChild(chip);
-
+// ---- the page header (there is no top bar: the page uses the whole height)
 const headWrap = el("div", "", "head-wrap"), pageHead = el("div", "", "page-head"), tile = el("div", "", "page-tile");
 const titles = el("div", "", "page-titles"), heading = el("h1"), about = el("p"); titles.appendChild(heading); titles.appendChild(about);
 const askBtn = button("Ask the data", "primary", "sparkle"); askBtn.onclick = () => router.go("chat");
@@ -97,7 +79,7 @@ const themeButtons = {};
 });
 tabsRow.appendChild(tabs); tabsRow.appendChild(themeSeg); headWrap.appendChild(pageHead); headWrap.appendChild(tabsRow);
 const content = el("div", "", "content"); content.id = "content";
-main.appendChild(topbar); main.appendChild(headWrap); main.appendChild(content);
+main.appendChild(headWrap); main.appendChild(content);
 app.appendChild(rail); app.appendChild(side); app.appendChild(main); root.appendChild(app);
 
 // ---------------------------------------------------------------- router
@@ -119,7 +101,6 @@ router.go = (id, arg) => {
   if (location.hash.slice(1) !== page.id) history.replaceState(null, "", "#" + page.id);
   window.scrollTo({ top: 0 });
   clear(content);
-  refreshDataset();
   Promise.resolve(page.render(content, arg)).catch((e) => { if (mine === renderToken) { clear(content); showError(content, e); } });
 };
 window.addEventListener("hashchange", () => { const id = location.hash.slice(1); if (byId.has(id)) router.go(id); });
@@ -168,7 +149,7 @@ function openPalette() {
   overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) close(); });
   document.addEventListener("keydown", onKey, true); input.addEventListener("input", () => { at = 0; build(); }); build();
 }
-searchBtn.onclick = openPalette; paletteBtn.onclick = openPalette;
+paletteBtn.onclick = openPalette;
 document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); } });
 
 // ---------------------------------------------------------------- start
@@ -176,7 +157,7 @@ document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.
   content.appendChild(skeleton(200, 2));
   try { state.session = await api("/api/session"); } catch (e) { state.session = { editable: false, token: "" }; }
   const admin = state.session.editable;                    // admin mode can edit; read-only mode can only look
-  modeLine.textContent = admin ? "Admin mode" : "Read-only mode"; modeLine.className = admin ? "ok" : "warn";
+  modeLine.textContent = admin ? "Admin mode: can edit baskets" : "Read-only mode"; modeLine.classList.add(admin ? "ok" : "warn");
   if (!admin) { folders.get("Admin").style.display = "none"; railButtons.get("Admin").style.display = "none"; }
   api("/api/items").then((names) => { state.names = names; }).catch(() => {});
   const wanted = location.hash.slice(1);
