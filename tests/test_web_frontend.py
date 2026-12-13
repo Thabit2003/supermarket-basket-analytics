@@ -114,6 +114,34 @@ class TestData(FrontendTestCase):
         self.assertEqual(status, 200)
         self.assertEqual(data["direct"][0]["item"], "coffee")   # default min_together is 10; 20 baskets
 
+    def test_an_item_can_be_looked_at_for_a_date_range(self):
+        _, whole = self.get_json("/api/item?name=tea")
+        _, january = self.get_json("/api/item?name=tea&start=2015-01-01&end=2015-01-10")
+        self.assertEqual(whole["baskets"], 20)
+        self.assertEqual(january["baskets"], 10)                     # tea was bought by members 1 to 10 in that period
+        self.assertEqual(january["baskets_in_range"], 10)
+        self.assertEqual(sum(m["baskets"] for m in january["monthly"]), 10)
+
+    def test_partners_come_from_the_baskets_in_the_range(self):
+        _, data = self.get_json("/api/recommend?item=tea&min_together=1&start=2015-01-01&end=2015-01-10")
+        self.assertEqual(data["direct"][0]["item"], "coffee")
+        self.assertEqual(data["direct"][0]["together"], 10)          # not 20: only the first ten days count
+        _, graph = self.get_json("/api/network?item=tea&min_together=1&start=2015-01-01&end=2015-01-10")
+        self.assertEqual(next(e for e in graph["edges"])["together"], 10)
+
+    def test_an_item_not_bought_in_the_range_gets_a_clear_message(self):
+        for url in ("/api/item?name=tea&start=2015-02-01&end=2015-02-28",
+                    "/api/recommend?item=tea&start=2015-02-01&end=2015-02-28",
+                    "/api/network?item=tea&start=2015-02-01&end=2015-02-28"):
+            status, data = self.get_json(url)
+            self.assertEqual(status, 400, url)
+            self.assertIn("not bought in this date range", data["error"])
+
+    def test_a_bad_date_is_refused_by_the_explore_endpoints(self):
+        for url in ("/api/item?name=tea&start=yesterday", "/api/recommend?item=tea&end=2015-13-45",
+                    "/api/network?item=tea&start=nope"):
+            self.assertEqual(self.get_json(url)[0], 400, url)
+
     def test_item_names_are_trimmed_and_case_insensitive(self):
         status, data = self.get_json("/api/recommend?item=%20TEA%20")
         self.assertEqual(status, 200)
@@ -500,6 +528,12 @@ class TestWrites(WriteTestCase):
                               "items": [{"name": "tea'); DROP TABLE items;--"}]})
         self.assertEqual(status, 400)
         self.assertEqual(self.db.count_rows("items"), 3)
+
+    def test_range_graphs_are_dropped_when_the_data_changes(self):
+        self.get_json("/api/recommend?item=tea&min_together=1&start=2015-01-01&end=2015-01-10")
+        self.assertEqual(len(self.web._range_graphs), 1)
+        self.post("/api/basket/add", {"member_id": 99, "date": "2015-01-05", "items": [{"name": "tea"}, {"name": "whole milk"}]})
+        self.assertEqual(self.web._range_graphs, {})
 
     def test_changes_refresh_the_cached_graph(self):
         self.assertEqual(self.get_json("/api/network?item=tea&min_together=1")[1]["nodes"][0]["baskets"], 20)
