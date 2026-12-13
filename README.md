@@ -15,10 +15,10 @@ version ("Basket Atlas"), both working on the same SQLite database.
 | Data | Load the CSV, clean it (names, duplicates, dates), rebuild the database at any time |
 | Database | Five linked SQLite tables; search baskets by member, item, date range or size; add, change and delete baskets |
 | Analytics | Top and least bought items, categories, members, monthly and daily activity, basket sizes, repeat customers |
-| Graph | Items bought together as a graph: top pairs and recommendations (heap), "two steps away" items (breadth-first search) |
+| Graph | Items bought together as a graph: top pairs and recommendations (heap), "two steps away" items (breadth-first search), and a hold-out test that checks whether the suggestions beat a plain most-popular list |
 | SQL | A read-only SQL console with the table list and ready-made example queries |
 | Charts | Seven report-quality charts drawn with matplotlib, saved as PNG files |
-| Extras | Export to CSV, activity log, settings file, input checking, 491 unit tests, ask-the-data chat assistant, demand forecast (time series and linear regression), customer segments and churn alerts |
+| Extras | Export to CSV, activity log, settings file, input checking, 506 unit tests, ask-the-data chat assistant, demand forecast (time series and linear regression), customer segments and churn alerts |
 
 ## Install
 
@@ -46,7 +46,7 @@ Press Ctrl+C in the terminal to stop the web server.
 Choose a number and press Enter. `0` goes back. The main menu has: dataset overview, item
 popularity, members and activity over time, basket sizes and repeat purchases, search and filter
 baskets, add / change / delete a basket, item relationships (pairs, recommendations, hidden links,
-most connected items), an SQL query, charts, refresh data and the recent activity log.
+most connected items, a test of the suggestions), an SQL query, charts, refresh data and the recent activity log.
 
 ### The browser version
 
@@ -54,7 +54,7 @@ most connected items), an SQL query, charts, refresh data and the recent activit
 |---------|------|---------------------|
 | Analyse | Dashboard | How is the shop doing over a date range? Find baskets by filters, or with your own SQL, and download the result as a CSV file |
 | Analyse | Ask the data | Plain-English questions, answered from the database (no outside AI service) |
-| Analyse | Explore an item | What is this item bought with? |
+| Analyse | Explore an item | What is this item bought with, and do such suggestions actually work? |
 | Analyse | Categories | Where do the purchases go? |
 | Predict | Demand forecast | What are the next months of baskets likely to be? |
 | Predict | Customers | Which kinds of shopper are there, and who has gone quiet? |
@@ -78,6 +78,8 @@ supermarket-basket-analytics/
 ├── src/                 The classes, one file per job (see below)
 ├── web/                 The browser front end (HTML, CSS, JavaScript)
 ├── sql/                 The database design (schema.sql) and the SQL examples (see below)
+├── benchmarks/          Timing tests for the heap, graph storage and indexes
+├── analysis/            Test of whether the item links are stronger than chance
 ├── data/
 │   ├── raw/             The original dataset (never edited)
 │   └── processed/       The cleaned CSV and the database the program builds
@@ -98,6 +100,7 @@ supermarket-basket-analytics/
 | `query_runner.py` | QueryRunner | Runs a user's SELECT query safely and lists the tables |
 | `item_graph.py` | ItemGraph | The graph of items bought together |
 | `graph_algorithms.py` | GraphAlgorithms | Heap ranking and breadth-first search on the graph |
+| `recommender_evaluator.py` | RecommenderEvaluator | Hold-out test of the suggestions against random and most-popular baselines |
 | `demand_forecaster.py` | DemandForecaster | Time series and linear regression forecast |
 | `customer_segmenter.py` | CustomerSegmenter | Groups members who shop alike (k-means) |
 | `churn_monitor.py` | ChurnMonitor | Finds members who are overdue, and checks the warning against history |
@@ -152,6 +155,12 @@ items, the dictionary-based graph against a list scan, and indexes against none.
 python benchmarks/run_benchmarks.py > benchmarks/results.md
 ```
 
+### Are the item links real?
+
+`analysis/pair_significance.py` asks whether any "bought together" link is stronger than chance, with a
+shuffle test and a significance test for every pair. Results: `analysis/pair_significance_results.md`.
+To rerun it (about two minutes): `python analysis/pair_significance.py`.
+
 ## The dataset
 
 `data/raw/Supermarket_dataset_PAI.csv`: 38,765 rows, one row per item bought.
@@ -172,7 +181,7 @@ The categories are our own grouping, because the dataset has none.
 python -m unittest discover -s tests
 ```
 
-491 tests, all passing. To see how much code they run (about 96%):
+506 tests, all passing. To see how much code they run (about 96%):
 
 ```
 pip install coverage
