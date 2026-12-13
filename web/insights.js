@@ -8,18 +8,13 @@
   server's numbers; nothing is typed in as a result.
 */
 import { el, clear, fmt, api, svg, state, icon, skeleton, showError, debounce, hover, niceRange } from "./core.js";
-import { panel, itemChip, segmented, table, slider, field, button, emptyState } from "./ui.js";
+import { panel, itemChip, segmented, table, slider, field, button, emptyState, banner } from "./ui.js";
 import { barList, columnChart } from "./charts.js";
 
 const reveal = (node, i) => { node.classList.add("reveal"); node.style.setProperty("--i", i); return node; };
 const pct = (v) => (v * 100).toFixed(1) + "%";
 const SEGMENT_COLOURS = ["#3b82f6", "#f59e0b", "#14b8a6", "#ec4899", "#8b5cf6", "#84cc16", "#ef4444", "#64748b"];   // fixed order, never cycled by rank
 
-function banner(kind, text) {
-  const b = el("div", "", "banner " + (kind === "good" ? "good" : ""));
-  b.appendChild(icon(kind === "good" ? "check" : "alert", 18)); b.appendChild(el("span", text));
-  return b;
-}
 async function datalist() {                                      // autocomplete for item inputs
   let list = document.getElementById("item-names");
   if (!list) {

@@ -4,9 +4,11 @@
   Every number and sentence on these pages is worked out from the server's answers; none is typed in.
 */
 import { el, clear, fmt, api, state, router, icon, countUp, skeleton, showError, debounce } from "./core.js";
-import { panel, itemChip, segmented, rangeBar, table, slider, field, emptyState } from "./ui.js";
+import { panel, itemChip, segmented, rangeBar, table, slider, field, emptyState, button, banner } from "./ui.js";
 import { basketFinder } from "./tools.js";
 import { lineChart, sparkline, ring, barList, columnChart, calendarChart, heatmap, treemap, network } from "./charts.js";
+
+const METHOD_NAMES = { random: "Random items", popular: "Most popular items", together: "Most shared baskets", confidence: "Confidence", lift: "Lift" };
 
 const rangeParams = () => ({ start: state.start, end: state.end });
 const reveal = (node, i) => { node.classList.add("reveal"); node.style.setProperty("--i", i); return node; };
@@ -159,7 +161,28 @@ export async function explore(box, arg) {
     } catch (e) { clear(head); clear(left); clear(right); showError(left, e); }
   }
   input.onchange = go; by.onchange = go;
+  box.appendChild(suggestionTest());
   go();
+}
+
+// Do the "bought together" suggestions actually work? Hide one item of each recent basket and see whether each method suggests it.
+function suggestionTest() {
+  const card = panel("Do these suggestions work?", "A test, not an assumption: the graph is built from the earliest 80% of baskets in the period, then one item at a time is hidden from each later basket. A method scores a hit when the hidden item is among its 5 suggestions. 'Random items' shows what luck alone gives.");
+  card.style.marginTop = "18px";
+  const out = el("div"), run = button("Run the test", "primary", "trend");
+  run.style.margin = "12px 0"; card.appendChild(run); card.appendChild(out);
+  run.onclick = async () => {
+    clear(out); out.appendChild(skeleton(200)); run.disabled = true;
+    try {
+      const d = await api("/api/suggestion_test", rangeParams()); clear(out);
+      out.appendChild(el("div", `Trained on ${fmt(d.train_baskets)} baskets up to ${d.train_until}; ${fmt(d.tested)} tests on the ${fmt(d.test_baskets)} later baskets. Hover a bar to see the margin of error.`, "note"));
+      barList(out, d.methods.map((m) => ({ label: METHOD_NAMES[m.method], value: m.share, lines: [METHOD_NAMES[m.method], `${fmt(m.hits)} of ${fmt(d.tested)} hidden items found`, `${m.share}% (plus or minus ${m.margin})`] })), { format: (v) => v.toFixed(1) + "%" });
+      const gap = out.lastChild; gap.style.marginBottom = "12px";
+      const verdict = banner(d.verdict.startsWith("Suggestions from the basket") ? "good" : "warn", d.verdict); verdict.style.marginTop = "12px"; out.appendChild(verdict);
+    } catch (e) { clear(out); showError(out, e); }
+    run.disabled = false;
+  };
+  return card;
 }
 
 // ====================================================================== Categories

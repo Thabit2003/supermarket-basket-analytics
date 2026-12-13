@@ -152,6 +152,19 @@ class TestData(FrontendTestCase):
         self.assertEqual(len(data), 1)
         self.assertEqual(data[0]["member_id"], 3)
 
+    def test_suggestion_test_returns_every_method_and_a_verdict(self):
+        status, data = self.get_json("/api/suggestion_test?start=2015-01-01&end=2015-01-31")
+        self.assertEqual(status, 200)
+        self.assertEqual({m["method"] for m in data["methods"]},
+                         {"random", "popular", "together", "confidence", "lift"})
+        self.assertIn("most-popular list", data["verdict"])
+        self.assertGreater(data["tested"], 0)
+
+    def test_suggestion_test_with_too_few_baskets_is_a_clear_400(self):
+        status, data = self.get_json("/api/suggestion_test?start=2015-01-01&end=2015-01-03")
+        self.assertEqual(status, 400)
+        self.assertIn("20 baskets", data["error"])
+
     def test_search_limit_is_applied(self):
         _, data = self.get_json("/api/search?limit=5")
         self.assertEqual(len(data), 5)
@@ -540,6 +553,12 @@ class TestWrites(WriteTestCase):
         self.assertEqual(len(self.web._range_graphs), 1)
         self.post("/api/basket/add", {"member_id": 99, "date": "2015-01-05", "items": [{"name": "tea"}, {"name": "whole milk"}]})
         self.assertEqual(self.web._range_graphs, {})
+
+    def test_the_suggestion_test_is_run_again_after_the_data_changes(self):
+        self.get_json("/api/suggestion_test?start=2015-01-01&end=2015-01-31")
+        self.assertEqual(len(self.web._suggestion_tests), 1)
+        self.post("/api/basket/add", {"member_id": 99, "date": "2015-08-01", "items": [{"name": "tea"}, {"name": "whole milk"}]})
+        self.assertEqual(self.web._suggestion_tests, {})
 
     def test_changes_refresh_the_cached_graph(self):
         self.assertEqual(self.get_json("/api/network?item=tea&min_together=1")[1]["nodes"][0]["baskets"], 20)
