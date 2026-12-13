@@ -77,7 +77,7 @@ function filterPane(host) {
 }
 
 async function sqlPane(host) {
-  host.appendChild(el("div", "One SELECT statement. The database refuses any change, and at most 200 rows come back. Press Ctrl+Enter to run. The date range above does not apply here: write the dates into your query.", "note"));
+  host.appendChild(el("div", "One SELECT statement. The database refuses any change, and at most 200 rows come back. A query that runs for more than 2 seconds is stopped. Press Ctrl+Enter to run. The date range above does not apply here: write the dates into your query.", "note"));
   const area = el("textarea");
   area.value = "SELECT c.name AS category, COUNT(*) AS purchases\nFROM basket_items b\nJOIN items i ON i.item_id = b.item_id\nJOIN categories c ON c.category_id = i.category_id\nGROUP BY c.category_id\nORDER BY purchases DESC";
   area.spellcheck = false; host.appendChild(area);

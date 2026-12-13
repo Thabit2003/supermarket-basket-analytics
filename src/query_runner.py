@@ -3,18 +3,22 @@ query_runner.py
 
 Lets the user type their own SQL, safely.
 
-Letting people type SQL is risky, so there are THREE layers of protection:
+Letting people type SQL is risky, so there are FOUR layers of protection:
     1. Only one statement is allowed (no semicolons in the middle), which
        stops "SELECT 1; DROP TABLE items".
     2. It must start with SELECT.
     3. The database connection is switched to read-only (PRAGMA query_only)
        while the query runs, so even something unexpected cannot change data.
+    4. A time limit. A query that is still running after TIME_LIMIT seconds is stopped. Without
+       it, one heavy query (for example a table joined to itself) would keep the single-threaded
+       web server busy for minutes and nobody else could use it.
 
 At most MAX_ROWS rows are returned, so a careless query cannot flood the
 screen.
 """
 
 import sqlite3
+import time
 
 import pandas as pd
 
@@ -28,6 +32,8 @@ class QueryRunner:
     """Runs read-only SQL typed by the user."""
 
     MAX_ROWS = 200
+    TIME_LIMIT = 2.0          # seconds a typed query may run
+    CHECK_EVERY = 10000       # SQLite asks "stop now?" after this many internal steps
 
     # Ready-made queries for the menu: number -> (title, SQL).
     EXAMPLES = {
@@ -58,8 +64,9 @@ class QueryRunner:
               "WHERE b.transaction_id = t.transaction_id AND i.name = 'yogurt')"),
     }
 
-    def __init__(self, database):
+    def __init__(self, database, time_limit=None):
         self.database = database
+        self.time_limit = self.TIME_LIMIT if time_limit is None else time_limit
 
     def schema(self):
         """The tables and their columns, as [{"table", "columns": [{"name", "type"}]}].
@@ -94,14 +101,29 @@ class QueryRunner:
         if connection is None:
             raise QueryError("The database is not open.")
 
+        deadline = time.monotonic() + self.time_limit
+        timed_out = []
+
+        def too_slow():
+            """SQLite calls this every CHECK_EVERY steps. Returning 1 stops the query."""
+            if time.monotonic() > deadline:
+                timed_out.append(True)
+                return 1
+            return 0
+
         try:
             connection.execute("PRAGMA query_only = ON")
+            connection.set_progress_handler(too_slow, self.CHECK_EVERY)
             cursor = connection.execute(text)
             rows = cursor.fetchmany(self.MAX_ROWS + 1)
             columns = [column[0] for column in cursor.description]
         except sqlite3.Error as error:
+            if timed_out:
+                raise QueryError(f"The query ran for more than {self.time_limit:g} seconds and was stopped. "
+                                 "Narrow it with WHERE, or add LIMIT.")
             raise QueryError(f"The query failed: {error}")
         finally:
+            connection.set_progress_handler(None, 0)
             connection.execute("PRAGMA query_only = OFF")
 
         was_cut_short = len(rows) > self.MAX_ROWS
