@@ -52,7 +52,7 @@ from src.churn_monitor import ChurnError, ChurnMonitor
 from src.customer_segmenter import CustomerSegmenter, SegmentError
 from src.demand_forecaster import DemandForecaster, ForecastError
 from src.graph_algorithms import GraphAlgorithms
-from src.item_graph import GraphError
+from src.item_graph import GraphError, ItemGraph
 from src.query_runner import QueryError, QueryRunner
 
 HOST = "127.0.0.1"          # this computer only
@@ -92,6 +92,7 @@ class WebFrontend:
         self.editable = editable     # False = read-only mode: every write is refused
         self.token = secrets.token_hex(16)   # the secret a page needs to prove it came from us
         self._graph = None           # built the first time it is needed, then reused
+        self._range_graphs = {}      # graphs for a chosen date range, built on first use: (start, end) -> graph
         self.assistant = ChatAssistant(analytics, repository, self._get_graph)
         self.forecaster = DemandForecaster(repository)
         self.segmenter = CustomerSegmenter(repository)
@@ -226,7 +227,8 @@ class WebFrontend:
         method, action = self.writes[path]
         status, content_type, payload = self._run(method, data)
         if status == 200:
-            self._graph = None                    # the data changed, so the cached graph is out of date
+            self._graph = None                    # the data changed, so the cached graphs are out of date
+            self._range_graphs = {}
             if self.logger:
                 self.logger.log(action, json.dumps(data, sort_keys=True)[:300] + " (web)")
         return status, content_type, payload
@@ -305,6 +307,27 @@ class WebFrontend:
             self._graph = self.graph_provider()
         return self._graph
 
+    def _graph_for(self, params):
+        """The item graph for the date range in the request (the whole data when there is none).
+
+        A graph is built from the baskets inside the range, so every count, lift and recommendation
+        describes that period only. Graphs are kept for next time, and dropped when the data changes.
+        """
+        start, end = self._range(params)
+        if not start and not end:
+            return self._get_graph(), False
+        key = (start, end)
+        if key not in self._range_graphs:
+            baskets = self.repository.search_baskets(start_date=start, end_date=end)
+            self._range_graphs[key] = ItemGraph.from_baskets([b["items"] for b in baskets])
+        return self._range_graphs[key], True
+
+    @staticmethod
+    def _bought_in_range(graph, name, ranged):
+        """In a date range an item may simply not have been bought: say so, instead of 'not in the graph'."""
+        if ranged and not graph.has_item(name):
+            raise ValueError(f"'{name}' was not bought in this date range.")
+
     # ------------------------------------------------------------------
     # Answers
     # ------------------------------------------------------------------
@@ -352,7 +375,9 @@ class WebFrontend:
         k = self._whole_number(params, "k", 5, 1, 50)
         by = params.get("by", "lift")
         minimum = self._whole_number(params, "min_together", 10, 1, 100000)
-        algorithms = GraphAlgorithms(self._get_graph())
+        graph, ranged = self._graph_for(params)
+        self._bought_in_range(graph, item, ranged)
+        algorithms = GraphAlgorithms(graph)
         return {"direct": algorithms.recommend(item, k, by, minimum),
                 "indirect": algorithms.two_hop_recommendations(item, k)}
 
@@ -402,7 +427,7 @@ class WebFrontend:
         min_together times. Whole-dataset figures: a date filter would make the
         graph differ from the one the algorithms use.
         """
-        graph = self._get_graph()
+        graph, ranged = self._graph_for(params)
         minimum = self._whole_number(params, "min_together", 5, 1, 100000)
         min_lift = self._decimal(params, "min_lift", 0, 0, 20)
         if params.get("items"):
@@ -412,6 +437,7 @@ class WebFrontend:
             centre = None
         else:
             centre = params.get("item", "").strip().lower()
+            self._bought_in_range(graph, centre, ranged)
             k = self._whole_number(params, "k", 12, 1, 40)
             by = params.get("by", "lift")
             if by not in ("together", "lift"):
@@ -446,16 +472,19 @@ class WebFrontend:
     def api_item(self, params):
         """Everything the Explore page shows about one item: size, rank and its month-by-month pattern."""
         name = params.get("name", "").strip().lower()
-        table = self.analytics.item_frequency()
-        rows = self._table(table)
+        start, end = self._range(params)
+        if name not in [str(n) for n in self.analytics.item_frequency()["item"]]:
+            raise ValueError(f"There is no item called '{name}'.")
+        rows = self._table(self.analytics.item_frequency(start, end))        # ranked within the chosen period
         match = next((row for row in rows if row["item"] == name), None)
         if match is None:
-            raise ValueError(f"There is no item called '{name}'.")
+            raise ValueError(f"'{name}' was not bought in this date range.")
         per_month = {}
-        for basket in self.repository.search_baskets(item_name=name):
+        for basket in self.repository.search_baskets(item_name=name, start_date=start, end_date=end):
             month = basket["purchase_date"][:7]
             per_month[month] = per_month.get(month, 0) + 1
-        months = [row["month"] for row in self._table(self.analytics.monthly_activity())]
+        months = [row["month"] for row in self._table(self.analytics.monthly_activity(start, end))]
+        match["baskets_in_range"] = self.analytics.overview(start, end)["baskets"]
         match["rank"] = 1 + sum(1 for row in rows if row["baskets"] > match["baskets"])
         match["of"] = len(rows)
         match["monthly"] = [{"month": m, "baskets": per_month.get(m, 0)} for m in months]
