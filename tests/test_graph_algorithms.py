@@ -201,61 +201,6 @@ class TestTwoHop(unittest.TestCase):
             self.alg.two_hop_recommendations("zzz")
 
 
-class TestShoppingMissions(unittest.TestCase):
-
-    def setUp(self):
-        self.alg = GraphAlgorithms(ItemGraph.from_baskets(BASKETS))
-
-    def test_one_mission_when_links_are_loose(self):
-        # Strong edges (lift >= 1.0): coffee-tea, butter-tea, butter-whole milk.
-        missions = self.alg.shopping_missions(min_together=1, min_lift=1.0, min_size=2)
-        self.assertEqual(len(missions), 1)
-        self.assertEqual(missions[0]["items"], ["butter", "coffee", "tea", "whole milk"])
-        self.assertEqual(missions[0]["strong_links"], 3)
-        self.assertEqual(missions[0]["average_lift"], 1.83)       # (1.0 + 1.5 + 3.0) / 3
-
-    def test_stricter_lift_splits_off_items(self):
-        # Edges with lift >= 1.5: butter-tea, butter-whole milk. Coffee drops out.
-        missions = self.alg.shopping_missions(min_together=1, min_lift=1.5, min_size=2)
-        self.assertEqual(len(missions), 1)
-        self.assertEqual(missions[0]["items"], ["butter", "tea", "whole milk"])
-        self.assertEqual(missions[0]["average_lift"], 2.25)       # (1.5 + 3.0) / 2
-
-    def test_min_size_hides_small_groups(self):
-        self.assertEqual(self.alg.shopping_missions(1, 1.5, min_size=4), [])
-
-    def test_min_together_hides_rare_pairs(self):
-        # Only coffee+tea were bought together twice, so only they survive a minimum of 2...
-        missions = self.alg.shopping_missions(min_together=2, min_lift=1.0, min_size=2)
-        self.assertEqual([m["items"] for m in missions], [["coffee", "tea"]])
-        # ...and no pair was bought together 3 times, so nothing survives a minimum of 3.
-        self.assertEqual(self.alg.shopping_missions(min_together=3, min_lift=1.0, min_size=2), [])
-
-    def test_two_separate_groups_are_not_merged(self):
-        baskets = ([["a", "b"]] * 5 + [["c", "d"]] * 5 + [["a"]] * 5 + [["c"]] * 5
-                   + [["b"]] * 5 + [["d"]] * 5)
-        alg = GraphAlgorithms(ItemGraph.from_baskets(baskets))
-        missions = alg.shopping_missions(min_together=5, min_lift=1.0, min_size=2)
-        self.assertEqual([m["items"] for m in missions], [["a", "b"], ["c", "d"]])
-
-    def test_biggest_mission_comes_first(self):
-        baskets = ([["a", "b", "c"]] * 6 + [["x", "y"]] * 6 + [["a"]] * 6 + [["x"]] * 6
-                   + [["q"]] * 20)
-        alg = GraphAlgorithms(ItemGraph.from_baskets(baskets))
-        missions = alg.shopping_missions(min_together=6, min_lift=1.0, min_size=2)
-        self.assertEqual([m["size"] for m in missions], [3, 2])
-
-    def test_empty_graph_has_no_missions(self):
-        self.assertEqual(GraphAlgorithms(ItemGraph()).shopping_missions(), [])
-
-    def test_every_item_is_in_at_most_one_mission(self):
-        missions = self.alg.shopping_missions(min_together=1, min_lift=0.0, min_size=1)
-        seen = []
-        for mission in missions:
-            seen.extend(mission["items"])
-        self.assertEqual(len(seen), len(set(seen)))
-
-
 def rec(member, day, item):
     return {"Member_number": member, "Date": day, "itemDescription": item}
 

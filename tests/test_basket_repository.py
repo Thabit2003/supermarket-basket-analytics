@@ -57,6 +57,12 @@ class RepositoryTestCase(unittest.TestCase):
         found = self.repo.search_baskets(member_id=member, start_date=day, end_date=day)
         return found[0]["transaction_id"]
 
+    def counts(self):
+        """Row counts straight from the database, to check that a change did (or did not) happen."""
+        ask = lambda sql: self.db.connection.execute(sql).fetchone()[0]
+        return {"records": ask("SELECT COUNT(*) FROM basket_items"), "members": ask("SELECT COUNT(*) FROM members"),
+                "items": ask("SELECT COUNT(*) FROM items"), "baskets": ask("SELECT COUNT(*) FROM transactions")}
+
 
 class TestRead(RepositoryTestCase):
 
@@ -129,12 +135,6 @@ class TestRead(RepositoryTestCase):
         with self.assertRaises(RepositoryError):
             self.repo.item_quantities(9999)
 
-    def test_summary_counts(self):
-        self.assertEqual(
-            self.repo.summary_counts(),
-            {"records": 7, "units": 7, "members": 2, "items": 4, "baskets": 4},
-        )
-
     def test_units_are_reported_for_each_basket(self):
         basket = self.repo.get_basket(self.basket_id(2, "2015-01-01"))   # 3 items, quantity 1 each
         self.assertEqual(basket["basket_size"], 3)
@@ -155,7 +155,7 @@ class TestCreate(RepositoryTestCase):
 
     def test_add_basket_creates_a_new_member(self):
         self.repo.add_basket(77, "2015-05-05", ["tea"])
-        self.assertEqual(self.repo.summary_counts()["members"], 3)
+        self.assertEqual(self.counts()["members"], 3)
 
     def test_add_basket_accepts_a_date_object(self):
         new_id = self.repo.add_basket(3, date(2015, 5, 5), ["tea"])
@@ -173,8 +173,8 @@ class TestCreate(RepositoryTestCase):
         with self.assertRaises(RepositoryError):
             self.repo.add_basket(55, "2015-05-05", ["tea", "unicorn meat"])
         # The new member 55 must not have been left behind.
-        self.assertEqual(self.repo.summary_counts()["members"], 2)
-        self.assertEqual(self.repo.summary_counts()["baskets"], 4)
+        self.assertEqual(self.counts()["members"], 2)
+        self.assertEqual(self.counts()["baskets"], 4)
 
     def test_empty_basket_is_refused(self):
         with self.assertRaises(RepositoryError):
@@ -204,7 +204,7 @@ class TestCreate(RepositoryTestCase):
         for bad in (0, -1, 1.5, "2", None, True):
             with self.assertRaises(RepositoryError):
                 self.repo.add_basket(3, "2015-05-05", ["tea"], quantities={"tea": bad})
-        self.assertEqual(self.repo.summary_counts()["baskets"], 4)   # nothing was saved
+        self.assertEqual(self.counts()["baskets"], 4)   # nothing was saved
 
     def test_quantity_for_an_item_not_in_the_basket_is_refused(self):
         with self.assertRaises(RepositoryError):
@@ -288,8 +288,8 @@ class TestDelete(RepositoryTestCase):
         basket_id = self.basket_id(2, "2015-01-01")
         self.repo.delete_basket(basket_id)
         self.assertIsNone(self.repo.get_basket(basket_id))
-        self.assertEqual(self.repo.summary_counts()["baskets"], 3)
-        self.assertEqual(self.repo.summary_counts()["records"], 4)  # 7 - 3 items
+        self.assertEqual(self.counts()["baskets"], 3)
+        self.assertEqual(self.counts()["records"], 4)  # 7 - 3 items
 
     def test_delete_missing_basket_raises_error(self):
         with self.assertRaises(RepositoryError):
@@ -306,8 +306,8 @@ class TestDelete(RepositoryTestCase):
         was_deleted = self.repo.remove_item_from_basket(basket_id, "tea")
         self.assertTrue(was_deleted)
         self.assertIsNone(self.repo.get_basket(basket_id))
-        self.assertEqual(self.repo.summary_counts()["baskets"], 3)
-        self.assertEqual(self.repo.summary_counts()["records"], 6)  # no orphan item left
+        self.assertEqual(self.counts()["baskets"], 3)
+        self.assertEqual(self.counts()["records"], 6)  # no orphan item left
 
     def test_other_baskets_are_untouched_when_one_is_emptied(self):
         basket_id = self.basket_id(1, "2015-02-01")
@@ -327,7 +327,7 @@ class TestSecurity(RepositoryTestCase):
         evil = "tea'; DROP TABLE items; --"
         self.assertEqual(self.repo.search_baskets(item_name=evil), [])
         # the table is still there and still full
-        self.assertEqual(self.repo.summary_counts()["items"], 4)
+        self.assertEqual(self.counts()["items"], 4)
 
     def test_or_one_equals_one_does_not_return_everything(self):
         evil = "x' OR '1'='1"
@@ -336,7 +336,7 @@ class TestSecurity(RepositoryTestCase):
     def test_malicious_date_is_refused(self):
         with self.assertRaises(RepositoryError):
             self.repo.search_baskets(start_date="2015-01-01'; DELETE FROM transactions; --")
-        self.assertEqual(self.repo.summary_counts()["baskets"], 4)
+        self.assertEqual(self.counts()["baskets"], 4)
 
     def test_malicious_member_is_refused(self):
         with self.assertRaises(RepositoryError):

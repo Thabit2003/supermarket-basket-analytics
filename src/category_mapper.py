@@ -110,11 +110,3 @@ class CategoryMapper:
     def category_names(self):
         """Return the list of all category names."""
         return list(self.CATEGORIES.keys())
-
-    def unmapped_items(self, item_names):
-        """Return the items from item_names that are not in any category."""
-        missing = []
-        for name in item_names:
-            if name not in self.item_to_category:
-                missing.append(name)
-        return missing

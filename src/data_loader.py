@@ -106,7 +106,3 @@ class DataLoader:
     def row_count(self):
         """How many rows were loaded successfully."""
         return len(self.records)
-
-    def preview(self, number_of_rows=5):
-        """Return the first few records, to look at the data quickly."""
-        return self.records[:number_of_rows]

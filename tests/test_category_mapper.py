@@ -40,13 +40,6 @@ class TestCategoryMapper(unittest.TestCase):
             all_items.extend(items)
         self.assertEqual(len(all_items), len(set(all_items)))
 
-    def test_unmapped_items_finds_the_missing_ones(self):
-        missing = self.mapper.unmapped_items(["whole milk", "mystery item"])
-        self.assertEqual(missing, ["mystery item"])
-
-    def test_unmapped_items_is_empty_when_all_known(self):
-        self.assertEqual(self.mapper.unmapped_items(["tea", "coffee"]), [])
-
     @unittest.skipUnless(os.path.exists(CLEANED_FILE), "cleaned CSV has not been created yet")
     def test_every_item_in_the_cleaned_data_has_a_category(self):
         # Run main.py first so the cleaned file exists.
@@ -54,7 +47,8 @@ class TestCategoryMapper(unittest.TestCase):
         with open(CLEANED_FILE, encoding="utf-8", newline="") as file:
             for row in csv.DictReader(file):
                 items.add(row["itemDescription"])
-        self.assertEqual(self.mapper.unmapped_items(items), [])
+        unknown = [name for name in items if name not in self.mapper.item_to_category]
+        self.assertEqual(unknown, [])
 
 
 if __name__ == "__main__":

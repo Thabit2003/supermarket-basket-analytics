@@ -413,53 +413,6 @@ class BasketAnalytics:
         pairs["lift"] = (pairs["together"] * total / (count_a * count_b)).round(2)
         return pairs
 
-    def also_bought(self, item_name, n=10, start_date=None, end_date=None):
-        """'Customers who bought X also bought...' for one item.
-
-        Columns: together (baskets with both), confidence (of baskets with X,
-        the share that also have this item) and lift (see top_pairs).
-        """
-        n = self._check_positive_int(n, "n")
-        name = str(item_name).strip().lower()
-        if name == "":
-            raise AnalyticsError("The item name cannot be empty.")
-
-        exists = self._query("SELECT 1 FROM items WHERE name = ?", [name])
-        if exists.empty:
-            raise AnalyticsError(f"There is no item called '{name}'.")
-
-        where, values = self._date_filter(start_date, end_date)
-        sql = (
-            "WITH base AS ("
-            "  SELECT b.transaction_id, b.item_id FROM basket_items b "
-            "  JOIN transactions t ON t.transaction_id = b.transaction_id "
-            "  WHERE " + where + " "
-            "), "
-            "with_x AS ("
-            "  SELECT base.transaction_id FROM base "
-            "  JOIN items i ON i.item_id = base.item_id WHERE i.name = ?"
-            ") "
-            "SELECT i.name AS item, COUNT(*) AS together "
-            "FROM base "
-            "JOIN items i ON i.item_id = base.item_id "
-            "WHERE base.transaction_id IN (SELECT transaction_id FROM with_x) AND i.name != ? "
-            "GROUP BY i.item_id "
-            "ORDER BY together DESC, item ASC "
-            "LIMIT ?"
-        )
-        table = self._query(sql, values + [name, name, n])
-        if table.empty:
-            return table
-
-        counts = self.item_frequency(start_date, end_date).set_index("item")["baskets"]
-        total = self.overview(start_date, end_date)["baskets"]
-        baskets_with_x = counts[name]
-        count_y = table["item"].map(counts)
-
-        table["confidence"] = (table["together"] / baskets_with_x).round(4)
-        table["lift"] = (table["together"] * total / (baskets_with_x * count_y)).round(2)
-        return table
-
     # ==================================================================
     # 7. Repeat purchases
     # ==================================================================

@@ -280,32 +280,6 @@ class TestPairs(AnalyticsTestCase):
         found = {(a, b): n for a, b, n in zip(table["item_a"], table["item_b"], table["together"])}
         self.assertEqual({tuple(sorted(k)): v for k, v in found.items()}, expected)
 
-    def test_also_bought(self):
-        table = self.analytics.also_bought("tea")
-        self.assertEqual(list(table["item"]), ["coffee", "butter", "whole milk"])
-        self.assertEqual(list(table["together"]), [2, 1, 1])
-        self.assertEqual(list(table["confidence"]), [0.5, 0.25, 0.25])   # of 4 tea baskets
-        self.assertEqual(list(table["lift"]), [1.0, 1.5, 0.75])
-
-    def test_also_bought_never_lists_the_item_itself(self):
-        self.assertNotIn("tea", list(self.analytics.also_bought("tea")["item"]))
-
-    def test_also_bought_ignores_capitals_and_spaces(self):
-        self.assertEqual(len(self.analytics.also_bought("  TEA ")), 3)
-
-    def test_also_bought_for_an_item_with_no_partners(self):
-        # whole milk in the last basket only: restrict to March.
-        table = self.analytics.also_bought("whole milk", start_date="2015-03-01")
-        self.assertTrue(table.empty)
-
-    def test_also_bought_unknown_item_raises_error(self):
-        with self.assertRaises(AnalyticsError):
-            self.analytics.also_bought("unicorn meat")
-
-    def test_also_bought_empty_name_raises_error(self):
-        with self.assertRaises(AnalyticsError):
-            self.analytics.also_bought("   ")
-
 
 class TestCategoryPairs(AnalyticsTestCase):
     """
@@ -378,11 +352,6 @@ class TestInputChecking(AnalyticsTestCase):
     def test_bad_date_is_refused(self):
         with self.assertRaises(AnalyticsError):
             self.analytics.overview(start_date="10-01-2015")
-
-    def test_malicious_item_name_is_harmless(self):
-        with self.assertRaises(AnalyticsError):
-            self.analytics.also_bought("tea'; DROP TABLE items; --")
-        self.assertEqual(self.analytics.overview()["items"], 4)
 
     def test_malicious_date_is_refused(self):
         with self.assertRaises(AnalyticsError):
