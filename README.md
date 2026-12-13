@@ -6,6 +6,8 @@ A Python application that loads, cleans, stores, queries, analyses and visualise
 basket data (`Member_number`, `Date`, `itemDescription`). It has a terminal menu and a browser
 version ("Basket Atlas"), both working on the same SQLite database.
 
+![The Basket Atlas dashboard](screenshots/dashboard.png)
+
 ## What it does
 
 | Area | What you can do |
