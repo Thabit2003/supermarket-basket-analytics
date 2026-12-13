@@ -10,6 +10,11 @@ Step 5b: the ALGORITHMS that work on the ItemGraph.
     5. shopping_missions ........ finds GROUPS of items that belong together
                                   (connected components, found by BFS)
 
+About the heap: the brief lists "priority queue or heap" as an option. It was learned separately
+(Python's heapq module). The alternative would be to sort every candidate and keep the first k. The heap
+does the same job in O(n log k) instead of O(n log n).
+Breadth-first search and the queue (deque) are the standard graph-traversal tools.
+
 Notation for the efficiency notes (Big-O):
     V = number of items (nodes)   E = number of item pairs (edges)
     k = how many results we ask for

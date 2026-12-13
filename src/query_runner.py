@@ -70,7 +70,8 @@ class QueryRunner:
         names = [row[0] for row in connection.execute(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
         return [{"table": name,
-                 "columns": [{"name": c[1], "type": c[2]} for c in connection.execute(f"PRAGMA table_info({name})")]}
+                 "columns": [{"name": c[0], "type": c[1]} for c in connection.execute(
+                     "SELECT name, type FROM pragma_table_info(?)", (name,))]}
                 for name in names]
 
     def check(self, sql):

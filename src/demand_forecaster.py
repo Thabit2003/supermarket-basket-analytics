@@ -50,18 +50,30 @@ MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "O
 T_LIMIT = 2.0          # |t| above this is called "significant" (roughly the 5% level)
 
 
+# The methods live in two tables instead of a chain of if/elif. To add a method you add one entry
+# here and nothing else changes: the class is open for extension and closed for modification.
+#
+# SIMPLE_METHODS: a rule that turns the history into ONE number (used for every month ahead).
+SIMPLE_METHODS = {
+    "last value": lambda values: float(values[-1]),
+    "moving average": lambda values: float(values[-3:].mean()),
+}
+# SEASON_TERMS: the extra 0/1 (dummy) columns each regression adds to the trend, as
+# (column name, test on the month number 1-12). The plain trend adds none.
+SEASON_TERMS = {
+    "linear trend": [],
+    "trend + quarter": [(f"Q{q}", lambda m, q=q: (m - 1) // 3 + 1 == q) for q in (2, 3, 4)],
+    "trend + month": [(MONTH_NAMES[n - 1], lambda m, n=n: m == n) for n in range(2, 13)],
+}
+
+
 def _design(method, t, month_numbers):
     """The matrix X of a regression: one row per month, one column per term. Returns (X, term names)."""
     t = np.asarray(t, dtype=float)
     columns, names = [np.ones(len(t)), t], ["intercept", "t (per month)"]
-    if method == "trend + quarter":
-        for quarter in (2, 3, 4):
-            columns.append(np.array([1.0 if (m - 1) // 3 + 1 == quarter else 0.0 for m in month_numbers]))
-            names.append(f"Q{quarter}")
-    elif method == "trend + month":
-        for number in range(2, 13):
-            columns.append(np.array([1.0 if m == number else 0.0 for m in month_numbers]))
-            names.append(MONTH_NAMES[number - 1])
+    for name, test in SEASON_TERMS[method]:
+        columns.append(np.array([1.0 if test(m) else 0.0 for m in month_numbers]))
+        names.append(name)
     return np.column_stack(columns), names
 
 
@@ -99,8 +111,8 @@ def _clean(value, digits=3):
 
 class DemandForecaster:
 
-    METHODS = ("last value", "moving average", "linear trend", "trend + quarter", "trend + month")
-    REGRESSIONS = ("linear trend", "trend + quarter", "trend + month")
+    REGRESSIONS = tuple(SEASON_TERMS)
+    METHODS = tuple(SIMPLE_METHODS) + REGRESSIONS
 
     def __init__(self, repository):
         self.repository = repository
@@ -131,10 +143,8 @@ class DemandForecaster:
     def _predict(method, months, values, ahead):
         """Predict `ahead` months after the given history. months are 'YYYY-MM' labels."""
         values = np.asarray(values, dtype=float)
-        if method == "last value":
-            return [float(values[-1])] * ahead
-        if method == "moving average":
-            return [float(values[-3:].mean())] * ahead
+        if method in SIMPLE_METHODS:
+            return [SIMPLE_METHODS[method](values)] * ahead
         # a regression: fit on the history, then evaluate the same formula for the coming months
         n = len(values)
         history_months = [int(m[5:7]) for m in months]
