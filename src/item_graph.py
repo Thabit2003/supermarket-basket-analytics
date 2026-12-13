@@ -110,11 +110,13 @@ class ItemGraph:
         return self.adjacency[a].get(b, 0)
 
     def edges(self):
-        """Every edge once, as (item_a, item_b, weight) with item_a < item_b."""
+        """Every edge once, as a list of (item_a, item_b, weight) with item_a < item_b."""
+        found = []
         for a in sorted(self.adjacency):
             for b, weight in self.adjacency[a].items():
                 if a < b:   # each edge is stored twice, so keep only one copy
-                    yield a, b, weight
+                    found.append((a, b, weight))
+        return found
 
     def node_count(self):
         return len(self.adjacency)

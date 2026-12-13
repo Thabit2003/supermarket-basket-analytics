@@ -78,7 +78,7 @@ class DatabaseManager:
         self._require_connection()
         try:
             for table in reversed(self.TABLES):
-                self.connection.execute(f"DROP TABLE IF EXISTS {table}")
+                self.connection.execute("DROP TABLE IF EXISTS " + table)   # table comes from our fixed TABLES list
             self.connection.commit()
         except sqlite3.Error as error:
             raise DatabaseError(f"Could not drop the tables: {error}")
@@ -197,7 +197,7 @@ class DatabaseManager:
         if table not in self.TABLES:
             raise DatabaseError(f"'{table}' is not a table in this database.")
         try:
-            row = self.connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()
+            row = self.connection.execute("SELECT COUNT(*) FROM " + table).fetchone()   # checked against TABLES above
         except sqlite3.Error as error:
             raise DatabaseError(f"Could not count the rows in '{table}': {error}")
         return row[0]

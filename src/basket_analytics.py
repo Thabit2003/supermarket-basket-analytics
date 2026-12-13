@@ -108,7 +108,7 @@ class BasketAnalytics:
             "MAX(t.purchase_date) AS last_date "
             "FROM transactions t "
             "JOIN basket_items b ON b.transaction_id = t.transaction_id "
-            f"WHERE {where}"
+            "WHERE " + where + " "
         )
         row = self._query(sql, values).iloc[0]
 
@@ -145,7 +145,7 @@ class BasketAnalytics:
             "JOIN transactions t ON t.transaction_id = b.transaction_id "
             "JOIN items i ON i.item_id = b.item_id "
             "JOIN categories c ON c.category_id = i.category_id "
-            f"WHERE {where} "
+            "WHERE " + where + " "
             "GROUP BY i.item_id "
             "ORDER BY baskets DESC, item ASC"
         )
@@ -180,7 +180,7 @@ class BasketAnalytics:
             "JOIN transactions t ON t.transaction_id = b.transaction_id "
             "JOIN items i ON i.item_id = b.item_id "
             "JOIN categories c ON c.category_id = i.category_id "
-            f"WHERE {where} "
+            "WHERE " + where + " "
             "GROUP BY c.category_id "
             "ORDER BY purchases DESC, category ASC"
         )
@@ -211,7 +211,7 @@ class BasketAnalytics:
             "MAX(t.purchase_date) AS last_visit "
             "FROM transactions t "
             "JOIN basket_items b ON b.transaction_id = t.transaction_id "
-            f"WHERE {where} "
+            "WHERE " + where + " "
             "GROUP BY t.member_id "
             "ORDER BY baskets DESC, items_bought DESC, member ASC"
         )
@@ -235,7 +235,7 @@ class BasketAnalytics:
             "COUNT(DISTINCT t.member_id) AS active_members "
             "FROM transactions t "
             "JOIN basket_items b ON b.transaction_id = t.transaction_id "
-            f"WHERE {where} "
+            "WHERE " + where + " "
             "GROUP BY month ORDER BY month"
         )
         return self._query(sql, values)
@@ -249,7 +249,7 @@ class BasketAnalytics:
             "COUNT(*) AS items_bought "
             "FROM transactions t "
             "JOIN basket_items b ON b.transaction_id = t.transaction_id "
-            f"WHERE {where} "
+            "WHERE " + where + " "
             "GROUP BY day ORDER BY day"
         )
         return self._query(sql, values)
@@ -265,7 +265,7 @@ class BasketAnalytics:
             "  SELECT t.transaction_id, COUNT(*) AS basket_size "
             "  FROM transactions t "
             "  JOIN basket_items b ON b.transaction_id = t.transaction_id "
-            f"  WHERE {where} "
+            "  WHERE " + where + " "
             "  GROUP BY t.transaction_id"
             ") GROUP BY basket_size ORDER BY basket_size"
         )
@@ -328,7 +328,7 @@ class BasketAnalytics:
             "WITH base AS ("
             "  SELECT b.transaction_id, b.item_id FROM basket_items b "
             "  JOIN transactions t ON t.transaction_id = b.transaction_id "
-            f"  WHERE {where}"
+            "  WHERE " + where + " "
             ") "
             "SELECT i1.name AS item_a, i2.name AS item_b, COUNT(*) AS together "
             "FROM base a "
@@ -383,7 +383,7 @@ class BasketAnalytics:
             "  SELECT DISTINCT b.transaction_id, i.category_id FROM basket_items b "
             "  JOIN transactions t ON t.transaction_id = b.transaction_id "
             "  JOIN items i ON i.item_id = b.item_id "
-            f"  WHERE {where}"
+            "  WHERE " + where + " "
             ") "
         )
         pairs = self._query(
@@ -433,7 +433,7 @@ class BasketAnalytics:
             "WITH base AS ("
             "  SELECT b.transaction_id, b.item_id FROM basket_items b "
             "  JOIN transactions t ON t.transaction_id = b.transaction_id "
-            f"  WHERE {where}"
+            "  WHERE " + where + " "
             "), "
             "with_x AS ("
             "  SELECT base.transaction_id FROM base "
@@ -469,7 +469,7 @@ class BasketAnalytics:
 
         visits = self._query(
             "SELECT t.member_id, COUNT(*) AS baskets FROM transactions t "
-            f"WHERE {where} GROUP BY t.member_id",
+            "WHERE " + where + " GROUP BY t.member_id",
             values,
         )
         members = len(visits)
@@ -482,7 +482,7 @@ class BasketAnalytics:
             "  SELECT julianday(t.purchase_date) - julianday("
             "    LAG(t.purchase_date) OVER (PARTITION BY t.member_id ORDER BY t.purchase_date)"
             "  ) AS gap FROM transactions t "
-            f"  WHERE {where}"
+            "  WHERE " + where + " "
             ") WHERE gap IS NOT NULL",
             values,
         ).iloc[0]
@@ -517,7 +517,7 @@ class BasketAnalytics:
             "  SELECT t.member_id, b.item_id, COUNT(*) AS times "
             "  FROM basket_items b "
             "  JOIN transactions t ON t.transaction_id = b.transaction_id "
-            f"  WHERE {where} "
+            "  WHERE " + where + " "
             "  GROUP BY t.member_id, b.item_id"
             ") x JOIN items i ON i.item_id = x.item_id "
             "GROUP BY x.item_id "
