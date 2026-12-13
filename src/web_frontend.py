@@ -64,6 +64,7 @@ STATIC_FILES = {
        for name in ("app.js", "core.js", "ui.js", "charts.js", "pages.js", "tools.js", "chat.js", "insights.js")},
 }
 MAX_ROWS = 100
+EXPORT_ROWS = 50000          # the most baskets one search may return, so a CSV download can hold every match
 MAX_BODY = 65536                       # a basket edit is tiny; anything bigger is refused
 LOCAL_NAMES = {"127.0.0.1", "localhost", "[::1]"}
 
@@ -389,7 +390,7 @@ class WebFrontend:
             start_date=self._date(params, "start"),
             end_date=self._date(params, "end"),
             min_size=self._whole_number(params, "min_size", None, 1, 1000),
-            limit=self._whole_number(params, "limit", 50))
+            limit=self._whole_number(params, "limit", 50, 1, EXPORT_ROWS))
         return rows
 
     def api_sql(self, params):

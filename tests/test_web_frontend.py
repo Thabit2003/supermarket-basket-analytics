@@ -156,6 +156,12 @@ class TestData(FrontendTestCase):
         _, data = self.get_json("/api/search?limit=5")
         self.assertEqual(len(data), 5)
 
+    def test_search_can_return_more_than_a_screenful_for_a_csv_download(self):
+        status, data = self.get_json("/api/search?limit=50000")
+        self.assertEqual(status, 200)
+        status, _ = self.get_json("/api/search?limit=50001")
+        self.assertEqual(status, 400)
+
     def test_charts_list_comes_from_the_visualiser(self):
         _, data = self.get_json("/api/charts")
         self.assertEqual([c["name"] for c in data], [m for _, m in VisualisationService.CHARTS])

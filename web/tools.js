@@ -31,16 +31,37 @@ export async function basketFinder(box) {
   filterPane(filters); sqlPane(sqlBox);
 }
 
+// saves rows as a CSV file. A leading = + - @ would be run as a formula by a spreadsheet, so those cells get a quote in front
+function downloadCsv(columns, rows, filename) {
+  const cell = (v) => { let t = v === null || v === undefined ? "" : String(v); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+  const text = [columns.map(cell).join(",")].concat(rows.map((r) => columns.map((c) => cell(r[c])).join(","))).join("\r\n");
+  const link = el("a"); link.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); link.download = filename; link.click(); URL.revokeObjectURL(link.href);
+}
+
 function filterPane(host) {
   const fields = {}, row = el("div", "", "row"), editable = state.session.editable;
   [["member", "Member number", "number", "140px"], ["item", "Contains item", "text", "200px"], ["min_size", "At least this many items", "number", "190px"]]
     .forEach(([key, label, type, width]) => { const i = textInput(type, "", width); if (key === "item") i.setAttribute("list", "item-names"); fields[key] = i; row.appendChild(field(label, i)); });
-  const go = button("Filter", "primary", "search"), reset = button("Clear", "", "x"); row.appendChild(go); row.appendChild(reset);
+  const go = button("Filter", "primary", "search"), reset = button("Clear", "", "x"), save = button("Download CSV", "", "download");
+  row.appendChild(go); row.appendChild(reset); row.appendChild(save);
   const out = el("div"); host.appendChild(row); host.appendChild(out);
+  const filterParams = (limit) => {
+    const params = { limit }; Object.entries(fields).forEach(([k, i]) => { if (i.value) params[k] = i.value; });
+    if (state.start) params.start = state.start; if (state.end) params.end = state.end;
+    return params;
+  };
+  // the file holds every basket that matches the filters, not only the 100 shown on screen
+  save.onclick = async () => {
+    try {
+      const rows = await api("/api/search", filterParams(50000));
+      if (!rows.length) { toast("No baskets match, so there is nothing to download."); return; }
+      downloadCsv(["basket", "member", "date", "items", "units", "contents"],
+        rows.map((r) => ({ basket: r.transaction_id, member: r.member_id, date: r.purchase_date, items: r.basket_size, units: r.units, contents: r.items.join("; ") })), "baskets.csv");
+    } catch (e) { showError(out, e); }
+  };
   async function run() {
     clear(out); out.appendChild(skeleton(220));
-    const params = { limit: 100 }; Object.entries(fields).forEach(([k, i]) => { if (i.value) params[k] = i.value; });
-    if (state.start) params.start = state.start; if (state.end) params.end = state.end;
+    const params = filterParams(100);
     try {
       const rows = await api("/api/search", params); clear(out);
       out.appendChild(el("div", `${rows.length} basket${rows.length === 1 ? "" : "s"} shown (at most 100). Click a heading to sort and an item to explore it.`, "note"));
@@ -87,10 +108,7 @@ async function sqlPane(host) {
   host.appendChild(el("div", "Examples", "note")); host.lastChild.style.margin = "16px 0 4px"; host.appendChild(chips); host.appendChild(out);
   save.onclick = () => {
     if (!last) return;
-    // a leading = + - @ would be run as a formula by a spreadsheet, so those cells get a quote in front
-    const cell = (v) => { let t = v === null || v === undefined ? "" : String(v); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
-    const text = [last.columns.map(cell).join(",")].concat(last.rows.map((r) => last.columns.map((c) => cell(r[c])).join(","))).join("\r\n");
-    const link = el("a"); link.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); link.download = "query_result.csv"; link.click(); URL.revokeObjectURL(link.href);
+    downloadCsv(last.columns, last.rows, "query_result.csv");
   };
   go.onclick = run; area.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) run(); });
   run();

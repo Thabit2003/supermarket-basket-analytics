@@ -52,7 +52,7 @@ most connected items), an SQL query, charts, refresh data and the recent activit
 
 | Section | Page | Question it answers |
 |---------|------|---------------------|
-| Analyse | Dashboard | How is the shop doing over a date range? Find baskets by filters, or with your own SQL |
+| Analyse | Dashboard | How is the shop doing over a date range? Find baskets by filters, or with your own SQL, and download the result as a CSV file |
 | Analyse | Ask the data | Plain-English questions, answered from the database (no outside AI service) |
 | Analyse | Explore an item | What is this item bought with? |
 | Analyse | Categories | Where do the purchases go? |
