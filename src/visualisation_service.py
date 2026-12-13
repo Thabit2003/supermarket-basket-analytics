@@ -72,15 +72,11 @@ class VisualisationService:
         ("Most active members", "chart_top_members"),
         ("Purchases by category", "chart_categories"),
         ("Which categories go together (lift)", "chart_category_lift"),
-        ("Shopping missions", "chart_shopping_missions"),
     ]
 
-    def __init__(self, analytics, graph_provider, folder, mission_settings=None):
+    def __init__(self, analytics, folder):
         self.analytics = analytics
-        self.graph_provider = graph_provider      # a function that returns the ItemGraph
         self.folder = folder
-        # (min shared baskets, min lift, min group size) for the missions chart
-        self.mission_settings = mission_settings or (10, 1.5, 3)
 
     # ==================================================================
     # Shared drawing helpers
@@ -356,70 +352,6 @@ class VisualisationService:
                      "from most to least popular.")
         figure.subplots_adjust(left=0.2, right=0.95, top=0.88, bottom=0.2)
         return self._save(figure, "07_category_lift.png")
-
-    # ==================================================================
-    # 8. Shopping missions
-    # ==================================================================
-    def chart_shopping_missions(self):
-        from src.graph_algorithms import GraphAlgorithms   # imported here: only this chart needs it
-
-        graph = self.graph_provider()
-        together, lift, size = self.mission_settings
-        missions = GraphAlgorithms(graph).shopping_missions(together, lift, size)[:6]
-
-        columns = 3
-        rows = max(1, math.ceil(len(missions) / columns))
-        figure, grid = plt.subplots(rows, columns, figsize=(11, 3.9 * rows + 0.9), dpi=150)
-        figure.patch.set_facecolor("white")
-        panels = np.atleast_1d(grid).ravel()
-
-        for panel in panels:
-            panel.axis("off")
-        if not missions:
-            panels[0].text(0.5, 0.5, "No shopping missions at these settings.\n"
-                           "Try a lower lift or fewer shared baskets.",
-                           ha="center", va="center", fontsize=11, color=INK_SOFT)
-
-        for number, (mission, panel) in enumerate(zip(missions, panels), start=1):
-            items = mission["items"]
-            count = len(items)
-            angles = [2 * math.pi * k / count + math.pi / 2 for k in range(count)]
-            points = {name: (math.cos(a), math.sin(a)) for name, a in zip(items, angles)}
-
-            for a_index in range(count):                    # draw the strong links first
-                for b_index in range(a_index + 1, count):
-                    a, b = items[a_index], items[b_index]
-                    link = graph.lift(a, b) if graph.weight(a, b) >= together else 0
-                    if link >= lift:
-                        (x1, y1), (x2, y2) = points[a], points[b]
-                        panel.plot([x1, x2], [y1, y2], color=BLUE, alpha=0.55,
-                                   linewidth=1 + 2.5 * (link - lift), zorder=1)
-                        panel.text((x1 + x2) / 2, (y1 + y2) / 2, f"{link:.1f}", fontsize=7.5,
-                                   color=INK_SOFT, ha="center", va="center",
-                                   bbox=dict(facecolor="white", edgecolor="none", pad=0.8))
-
-            for name, (x, y) in points.items():
-                panel.plot(x, y, "o", color=BLUE, markersize=9, markeredgecolor="white",
-                           markeredgewidth=1.5, zorder=3)
-                # Labels sit OUTSIDE the circle, pushed left or right of the dot, so a long
-                # name such as "long life bakery product" never lands on another node.
-                if x > 0.2:
-                    panel.text(x + 0.12, y, name, ha="left", va="center", fontsize=8.5, color=INK)
-                elif x < -0.2:
-                    panel.text(x - 0.12, y, name, ha="right", va="center", fontsize=8.5, color=INK)
-                else:
-                    offset = 0.16 if y > 0 else -0.16
-                    panel.text(x, y + offset, name, ha="center", va="center", fontsize=8.5, color=INK)
-            panel.set_xlim(-3.1, 3.1)
-            panel.set_ylim(-1.4, 1.4)
-            panel.set_title(f"Mission {number}: {count} items, average lift {mission['average_lift']}",
-                            fontsize=10, color=INK, loc="left")
-
-        self._titles(figure, f"{len(missions)} groups of items that belong together",
-                     f"Items linked by at least {together} shared baskets and a lift of {lift} or more. "
-                     "Numbers on the lines are lift.")
-        figure.subplots_adjust(left=0.02, right=0.98, top=0.86, bottom=0.03, wspace=0.05, hspace=0.18)
-        return self._save(figure, "08_shopping_missions.png")
 
     # ==================================================================
     # All charts

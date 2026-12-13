@@ -50,7 +50,7 @@ class ChatTestCase(unittest.TestCase):
         self.db.load_records(RECORDS, CategoryMapper())
         self.repo = BasketRepository(self.db)
         self.analytics = BasketAnalytics(self.db)
-        self.chat = ChatAssistant(self.analytics, self.repo, self.graph, (2, 1.0, 2))
+        self.chat = ChatAssistant(self.analytics, self.repo, self.graph)
 
     def tearDown(self):
         self.db.close()
@@ -121,8 +121,7 @@ class TestAnswers(ChatTestCase):
         self.assertEqual(reply["table"]["rows"][0][0], "2015-01")     # 20 baskets, the joint highest, earliest first
 
     def test_topic_questions(self):
-        for question, intent in (("what are the shopping missions", "missions"),
-                                 ("who are the top members", "members"),
+        for question, intent in (("who are the top members", "members"),
                                  ("show the categories", "categories"),
                                  ("what is the average basket size", "basket_size"),
                                  ("what does lift mean", "lift_meaning"),
@@ -202,8 +201,8 @@ class TestUnderstanding(ChatTestCase):
         self.assertEqual(reply["intent"], "unknown")
 
     def test_a_guessed_word_never_beats_a_topic(self):
-        """'shopping missions' must stay a missions question even if some item contains 'shopping'."""
-        self.assertEqual(self.chat.ask("shopping missions")["intent"], "missions")
+        """'shopping categories' must stay a categories question even if some item contains 'shopping'."""
+        self.assertEqual(self.chat.ask("shopping categories")["intent"], "categories")
 
 
 class TestHonesty(ChatTestCase):

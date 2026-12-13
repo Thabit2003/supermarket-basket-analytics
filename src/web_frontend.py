@@ -82,18 +82,17 @@ class WebFrontend:
     """Turns web addresses into calls on the analytics classes."""
 
     def __init__(self, analytics, repository, query_runner, visualiser, graph_provider,
-                 mission_settings=(10, 1.5, 3), logger=None, editable=True):
+                 logger=None, editable=True):
         self.analytics = analytics
         self.repository = repository
         self.query_runner = query_runner
         self.visualiser = visualiser
         self.graph_provider = graph_provider
-        self.mission_settings = mission_settings
         self.logger = logger         # optional ActivityLogger: every change is written to the log
         self.editable = editable     # False = read-only mode: every write is refused
         self.token = secrets.token_hex(16)   # the secret a page needs to prove it came from us
         self._graph = None           # built the first time it is needed, then reused
-        self.assistant = ChatAssistant(analytics, repository, self._get_graph, mission_settings)
+        self.assistant = ChatAssistant(analytics, repository, self._get_graph)
         self.forecaster = DemandForecaster(repository)
         self.segmenter = CustomerSegmenter(repository)
         self.churn = ChurnMonitor(repository)
@@ -108,7 +107,6 @@ class WebFrontend:
             "/api/members": self.api_members,
             "/api/pairs": self.api_pairs,
             "/api/recommend": self.api_recommend,
-            "/api/missions": self.api_missions,
             "/api/search": self.api_search,
             "/api/sql": self.api_sql,
             "/api/sql_examples": self.api_sql_examples,
@@ -358,15 +356,6 @@ class WebFrontend:
         return {"direct": algorithms.recommend(item, k, by, minimum),
                 "indirect": algorithms.two_hop_recommendations(item, k)}
 
-    def api_missions(self, params):
-        """Shopping missions. The settings come from config.json unless the page overrides them."""
-        together, lift, size = self.mission_settings
-        together = self._whole_number(params, "min_together", together, 1, 100000)
-        lift = self._decimal(params, "min_lift", lift, 0, 20)
-        size = self._whole_number(params, "min_size", size, 2, 200)
-        return {"settings": {"min_together": together, "min_lift": lift, "min_size": size},
-                "missions": GraphAlgorithms(self._get_graph()).shopping_missions(together, lift, size)}
-
     def api_search(self, params):
         member = params.get("member")
         rows = self.repository.search_baskets(
@@ -408,7 +397,7 @@ class WebFrontend:
         """A small graph for the browser to draw.
 
         Either ?item=tea  -> that item plus its k strongest partners, or
-               ?items=a|b|c -> exactly those items (used for shopping missions).
+               ?items=a|b|c -> exactly those items.
         Edges are every pair among the chosen items seen together at least
         min_together times. Whole-dataset figures: a date filter would make the
         graph differ from the one the algorithms use.

@@ -58,9 +58,9 @@ class FrontendTestCase(unittest.TestCase):
         self.analytics = BasketAnalytics(self.db)
         self.folder = tempfile.TemporaryDirectory()
         self.visualiser = VisualisationService(
-            self.analytics, self.graph, os.path.join(self.folder.name, "charts"), (2, 1.0, 2))
+            self.analytics, os.path.join(self.folder.name, "charts"))
         self.web = WebFrontend(self.analytics, self.repo, QueryRunner(self.db), self.visualiser,
-                               self.graph, mission_settings=(2, 1.0, 2))
+                               self.graph)
 
     def tearDown(self):
         self.db.close()
@@ -117,12 +117,6 @@ class TestData(FrontendTestCase):
     def test_item_names_are_trimmed_and_case_insensitive(self):
         status, data = self.get_json("/api/recommend?item=%20TEA%20")
         self.assertEqual(status, 200)
-
-    def test_missions(self):
-        status, data = self.get_json("/api/missions")
-        self.assertEqual(status, 200)
-        self.assertEqual(data["settings"]["min_together"], 2)
-        self.assertEqual(data["missions"][0]["items"], ["coffee", "tea"])
 
     def test_search(self):
         status, data = self.get_json("/api/search?member=3&item=tea")
@@ -377,7 +371,7 @@ class TestDashboardData(FrontendTestCase):
             self.assertNotIn(b"NaN", body, url)
 
 
-class TestNetworkAndMissionControls(FrontendTestCase):
+class TestNetworkControls(FrontendTestCase):
 
     def test_network_around_an_item(self):
         status, data = self.get_json("/api/network?item=tea&k=5&min_together=1&by=lift")
@@ -410,21 +404,6 @@ class TestNetworkAndMissionControls(FrontendTestCase):
             status, data = self.get_json(url)
             self.assertEqual(status, 400, url)
 
-    def test_mission_settings_can_be_changed_from_the_page(self):
-        _, default = self.get_json("/api/missions")
-        self.assertEqual(default["settings"]["min_together"], 2)       # from the settings given to WebFrontend
-        _, strict = self.get_json("/api/missions?min_together=500&min_lift=1.0&min_size=2")
-        self.assertEqual(strict["settings"]["min_together"], 500)
-        self.assertEqual(strict["missions"], [])
-        _, loose = self.get_json("/api/missions?min_together=1&min_lift=0&min_size=2")
-        self.assertGreaterEqual(len(loose["missions"]), 1)
-
-    def test_mission_settings_are_checked(self):
-        for url in ("/api/missions?min_together=0", "/api/missions?min_lift=abc", "/api/missions?min_lift=nan",
-                    "/api/missions?min_lift=99", "/api/missions?min_size=1", "/api/missions?min_size=x"):
-            status, _ = self.get_json(url)
-            self.assertEqual(status, 400, url)
-
     def test_recommend_obeys_the_shared_baskets_slider(self):
         _, loose = self.get_json("/api/recommend?item=tea&min_together=1")
         _, strict = self.get_json("/api/recommend?item=tea&min_together=21")   # tea+coffee only 20 together
@@ -439,7 +418,7 @@ class WriteTestCase(FrontendTestCase):
         self.log_path = os.path.join(self.folder.name, "web.log")
         from src.activity_logger import ActivityLogger
         self.web = WebFrontend(self.analytics, self.repo, QueryRunner(self.db), self.visualiser, self.graph,
-                               mission_settings=(2, 1.0, 2), logger=ActivityLogger(self.log_path))
+                               logger=ActivityLogger(self.log_path))
 
     def post(self, path, data, headers=None, raw=None):
         body = raw if raw is not None else json.dumps(data).encode()

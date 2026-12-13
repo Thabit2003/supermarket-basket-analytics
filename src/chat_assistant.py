@@ -45,8 +45,6 @@ INTENT_WORDS = {
     "least_items": ["least", "rarest", "unpopular", "least popular", "worst selling", "slowest"],
     "top_pairs": ["pairs", "combos", "combinations", "bought together", "go together",
                   "most often together"],
-    "missions": ["mission", "missions", "themes", "groups of items", "clusters", "shopping trips",
-                 "meal"],
     "categories": ["categor", "departments", "aisles", "sections", "types of"],
     "busiest": ["busiest", "peak", "quietest", "slowest month", "best month", "worst month",
                 "which month", "what month", "which day", "what day"],
@@ -78,7 +76,6 @@ EXAMPLE_QUESTIONS = [
     "Compare whole milk and soda",
     "Tell me about pastry",
     "Which month is the busiest?",
-    "What are the shopping missions?",
     "What does lift mean?",
     "Forecast the next months",
     "Which items are rising?",
@@ -89,11 +86,10 @@ EXAMPLE_QUESTIONS = [
 class ChatAssistant:
     """Turns a question into an answer using BasketAnalytics, ItemGraph and GraphAlgorithms."""
 
-    def __init__(self, analytics, repository, graph_getter, mission_settings=(10, 1.5, 3)):
+    def __init__(self, analytics, repository, graph_getter):
         self.analytics = analytics
         self.repository = repository
         self.graph_getter = graph_getter      # a function: called when a graph is needed
-        self.mission_settings = mission_settings
         self.forecaster = DemandForecaster(repository)
         self.segmenter = CustomerSegmenter(repository)
         self.churn = ChurnMonitor(repository)
@@ -242,7 +238,7 @@ class ChatAssistant:
         """Work out what is being asked.
 
         An item named in FULL decides the question ('tell me about pastry'). An item we only
-        GUESSED from one word does not: 'shopping missions' must not become 'shopping bags'.
+        GUESSED from one word does not: 'shopping categories' must not become 'shopping bags'.
         """
         topic, score = self._topic(text)
         if score > 0 and exact == 0:
@@ -307,7 +303,7 @@ class ChatAssistant:
     def _answer_help(self, text, items, year, frequency):
         return self._reply(
             "I answer questions about this supermarket's data: popularity, what is bought together, "
-            "busy months, basket sizes, members and shopping missions. I only use the database, so "
+            "busy months, basket sizes and members. I only use the database, so "
             "if I do not know something I will say so. Try one of these:",
             "help", source="No calculation, a list of examples", suggestions=EXAMPLE_QUESTIONS)
 
@@ -363,23 +359,7 @@ class ChatAssistant:
         return self._reply(answer, "top_pairs",
                            {"columns": ["Pair", "Baskets together", "Lift"], "rows": rows},
                            "BasketAnalytics.top_pairs()",
-                           ["What does lift mean?", "What are the shopping missions?"])
-
-    def _answer_missions(self, text, items, year, frequency):
-        together, lift, size = self.mission_settings
-        missions = GraphAlgorithms(self.graph_getter()).shopping_missions(together, lift, size)
-        if not missions:
-            return self._reply("With the current settings no group of items is linked strongly enough "
-                               "to count as a mission.", "missions", source="GraphAlgorithms.shopping_missions()")
-        rows = [[", ".join(m["items"]), m["size"], m["average_lift"]] for m in missions[:6]]
-        answer = (f"I found {len(missions)} shopping missions: groups of at least {size} items that are linked "
-                  f"by strong ties (bought together at least {together} times with lift of at least {lift}). "
-                  f"The biggest has {missions[0]['size']} items. They are found with a breadth-first "
-                  f"search over the item graph.")
-        return self._reply(answer, "missions",
-                           {"columns": ["Items in the mission", "Size", "Average lift"], "rows": rows},
-                           "GraphAlgorithms.shopping_missions() (breadth-first search)",
-                           ["What does lift mean?", "Show the top pairs"], missions[0]["items"][0])
+                           ["What does lift mean?", "Tell me about whole milk"])
 
     def _answer_categories(self, text, items, year, frequency):
         start, end = self._range(year)
@@ -392,7 +372,7 @@ class ChatAssistant:
         return self._reply(answer, "categories",
                            {"columns": ["Category", "Purchases", "Share"], "rows": rows[:8]},
                            "BasketAnalytics.category_frequency()",
-                           ["What are the top 5 items?", "What are the shopping missions?"])
+                           ["What are the top 5 items?", "Which month is the busiest?"])
 
     def _answer_busiest(self, text, items, year, frequency):
         start, end = self._range(year)
@@ -617,5 +597,5 @@ class ChatAssistant:
     def _answer_unknown(self, text, items, year, frequency):
         return self._reply(
             "I did not understand that. I can answer questions about item popularity, what is bought together, "
-            "busy periods, basket sizes, members and shopping missions. Name an item (for example 'yogurt') "
+            "busy periods, basket sizes and members. Name an item (for example 'yogurt') "
             "or try one of these:", "unknown", source="No answer was guessed", suggestions=EXAMPLE_QUESTIONS[:5])
