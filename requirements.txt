@@ -1,0 +1,12 @@
+# Libraries the program needs. Install them with:  pip install -r requirements.txt
+# Everything else it uses (sqlite3, csv, json, http.server, unittest ...) ships with Python.
+#
+# Tested with Python 3.12, pandas 2.3, numpy 2.2 and matplotlib 3.10.
+pandas>=2.2,<3
+numpy>=1.26,<3
+matplotlib>=3.8,<4
+
+# Only needed to measure how much of the code the tests run (optional):
+#   pip install coverage
+#   coverage run --source=src -m unittest discover -s tests
+#   coverage report

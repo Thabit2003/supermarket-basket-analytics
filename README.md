@@ -2,49 +2,133 @@
 
 WM9QF-15 Programming for AI, individual coursework.
 
-A Python application that loads, cleans, stores, queries, analyses and visualises
-supermarket basket data (`Member_number`, `Date`, `itemDescription`).
+A Python application that loads, cleans, stores, queries, analyses and visualises supermarket
+basket data (`Member_number`, `Date`, `itemDescription`). It has a terminal menu and a browser
+version ("Basket Atlas"), both working on the same SQLite database.
 
-## Project status
+## What it does
 
-| Step | Feature | Status |
-|------|---------|--------|
-| 1 | Load the CSV dataset | Done |
-| 2 | Clean and validate the data | To do |
-| 3 | Store in an SQLite database (CRUD) | To do |
-| 4 | Basket analytics and filters | To do |
-| 5 | Advanced data structure and algorithm | To do |
-| 6 | User interface and charts | To do |
-| 7 | Extensions (export, logging, tests) | To do |
+| Area | What you can do |
+|------|-----------------|
+| Data | Load the CSV, clean it (names, duplicates, dates), rebuild the database at any time |
+| Database | Five linked SQLite tables; search baskets by member, item, date range or size; add, change and delete baskets |
+| Analytics | Top and least bought items, categories, members, monthly and daily activity, basket sizes, repeat customers |
+| Graph | Items bought together as a graph: top pairs and recommendations (heap), "two steps away" items and shopping missions (breadth-first search) |
+| SQL | A read-only SQL console with the table list and ready-made example queries |
+| Charts | Eight report-quality charts drawn with matplotlib, saved as PNG files |
+| Extras | Export to CSV, activity log, settings file, input checking, 491 unit tests, ask-the-data chat assistant, demand forecast (time series and linear regression), customer segments and churn alerts |
 
-## Folder structure
+## Install
+
+You need Python 3.10 or newer (developed on 3.12).
+
+```
+pip install -r requirements.txt
+```
+
+## Run it
+
+From the project folder (on Windows `py` works in place of `python`):
+
+| Command | What happens |
+|---------|--------------|
+| `python main.py` | Starts the terminal menu. The first run builds the database from the CSV. |
+| `python main.py --rebuild` | Rebuilds the database from the CSV file, then starts the menu |
+| `python main.py --web` | Starts the browser version in **admin mode** (can add, change and delete baskets). Open http://127.0.0.1:8000 |
+| `python main.py --web --read-only` | The browser version in **read-only mode**: it can look at everything and change nothing |
+
+Press Ctrl+C in the terminal to stop the web server.
+
+### The terminal menu
+
+Choose a number and press Enter. `0` goes back. The main menu has: dataset overview, item
+popularity, members and activity over time, basket sizes and repeat purchases, search and filter
+baskets, add / change / delete a basket, item relationships (pairs, recommendations, hidden links,
+shopping missions), an SQL query, charts, refresh data and the recent activity log.
+
+### The browser version
+
+| Section | Page | Question it answers |
+|---------|------|---------------------|
+| Analyse | Dashboard | How is the shop doing over a date range? Find baskets by filters, or with your own SQL |
+| Analyse | Ask the data | Plain-English questions, answered from the database (no outside AI service) |
+| Analyse | Explore an item | What is this item bought with? |
+| Analyse | Shopping missions | Which items belong together? |
+| Analyse | Categories | Where do the purchases go? |
+| Predict | Demand forecast | What are the next months of baskets likely to be? |
+| Predict | Customers | Which kinds of shopper are there, and who has gone quiet? |
+| Admin | Edit baskets | Add, change and delete baskets (admin mode only; hidden in read-only mode) |
+| Export | Report charts | The print-quality charts drawn by Python |
+
+Press Ctrl+K to jump to any page, an item or a basket number.
+
+**Safety:** the server only listens on this computer (127.0.0.1). Every change needs a secret
+token and a matching origin, edits are blocked in read-only mode, and the SQL tab accepts one
+`SELECT` only, on a read-only connection, with at most 200 rows. There is no login: the mode is
+chosen by how you start the program.
+
+## Project layout
 
 ```
 supermarket-basket-analytics/
-├── main.py              # Starts the program
-├── src/                 # All the classes, one file per job
-│   └── data_loader.py   # DataLoader: reads the CSV file
+├── main.py              Starts the program and wires the classes together
+├── config.json          File paths and settings
+├── requirements.txt     The libraries to install
+├── src/                 The classes, one file per job (see below)
+├── web/                 The browser front end (HTML, CSS, JavaScript)
+├── sql/schema.sql       The database design
 ├── data/
-│   ├── raw/             # The original dataset (never edited)
-│   └── processed/       # Cleaned data the program creates
-├── outputs/             # Charts and exported reports
-└── tests/               # Unit tests
+│   ├── raw/             The original dataset (never edited)
+│   └── processed/       The cleaned CSV and the database the program builds
+├── outputs/             Charts, exported CSV files and the activity log
+└── tests/               Unit tests
 ```
 
-## Requirements
+### The classes in `src/`
 
-- Python 3.10 or newer
-- No extra libraries needed yet (more will be listed here as they are added)
+| File | Class | Job |
+|------|-------|-----|
+| `data_loader.py` | DataLoader | Reads the raw CSV |
+| `data_cleaner.py` | DataCleaner | Fixes names, merges repeated rows into quantities, converts dates |
+| `category_mapper.py` | CategoryMapper | Groups the 165 items into 15 categories |
+| `database_manager.py` | DatabaseManager | Creates the tables and loads the cleaned data |
+| `basket_repository.py` | BasketRepository | Searches baskets and adds, changes and deletes them (all checked) |
+| `basket_analytics.py` | BasketAnalytics | Read-only questions about the data, answered as tables |
+| `query_runner.py` | QueryRunner | Runs a user's SELECT query safely and lists the tables |
+| `item_graph.py` | ItemGraph | The graph of items bought together |
+| `graph_algorithms.py` | GraphAlgorithms | Heap ranking and breadth-first search on the graph |
+| `demand_forecaster.py` | DemandForecaster | Time series and linear regression forecast |
+| `customer_segmenter.py` | CustomerSegmenter | Groups members who shop alike (k-means) |
+| `churn_monitor.py` | ChurnMonitor | Finds members who are overdue, and checks the warning against history |
+| `chat_assistant.py` | ChatAssistant | Answers plain-English questions from the database |
+| `visualisation_service.py` | VisualisationService | Draws the report charts |
+| `report_exporter.py` | ReportExporter | Saves tables as CSV |
+| `activity_logger.py` | ActivityLogger | Writes a timestamped line for every action |
+| `config.py` | AppConfig | Reads `config.json` |
+| `user_interface.py` | UserInterface | The terminal menu |
+| `web_frontend.py` | WebFrontend | The local web server behind the browser version |
 
-## How to run
+The data flows like this: CSV, DataLoader, DataCleaner, cleaned CSV, DatabaseManager, SQLite.
+BasketRepository, BasketAnalytics and QueryRunner then read the database, and the terminal menu
+and the web server use them.
 
-From the project folder:
+## The database
+
+Five tables (see `sql/schema.sql`):
 
 ```
-python main.py
+categories (category_id, name)
+items (item_id, name, category_id -> categories)
+members (member_id)
+transactions (transaction_id, member_id -> members, purchase_date)   one row per basket
+basket_items (transaction_id -> transactions, item_id -> items, quantity)
 ```
 
-## Dataset
+A basket is one member's purchases on one day, so `(member_id, purchase_date)` is unique.
+Deleting a basket deletes its items (`ON DELETE CASCADE`). Every value that comes from a user
+goes into SQL as a `?` placeholder, never into the SQL text.
+
+## The dataset
 
 `data/raw/Supermarket_dataset_PAI.csv`: 38,765 rows, one row per item bought.
 
@@ -53,3 +137,37 @@ python main.py
 | Member_number | The customer's member ID | 1808 |
 | Date | Purchase date, dd-mm-yyyy | 21-07-2015 |
 | itemDescription | The item bought | tropical fruit |
+
+After cleaning: 836 item names tidied, 759 repeated rows merged into quantities, giving 38,006
+basket lines in 14,963 baskets from 3,898 members and 165 items, from 2014-01-01 to 2015-12-30.
+The categories are our own grouping, because the dataset has none.
+
+## Tests
+
+```
+python -m unittest discover -s tests
+```
+
+491 tests, all passing. To see how much code they run (about 96%):
+
+```
+pip install coverage
+coverage run --source=src -m unittest discover -s tests
+coverage report
+```
+
+## Notes on the analysis
+
+- The forecast compares five methods by predicting the last six months one month at a time, and
+  it says plainly when nothing beats "same as last month". On this data the shop's baskets per
+  month fall at a statistically significant rate, but that is mostly one drop at the start of
+  2015, so a straight line is only a rough guide.
+- Customer segments and churn alerts are estimates from two years of history, not certainties.
+  The churn page shows how often the warning was right when checked against what happened.
+
+## AI use
+
+The author designed the structure of the program, how the classes fit together and the features,
+and wrote the back end (`src/`) with the help of AI. The browser front end in `web/` was generated
+with AI and tested by the author. The reflective report explains where and how AI was used and how
+the output was checked.
