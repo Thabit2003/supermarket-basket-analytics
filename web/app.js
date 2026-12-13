@@ -5,7 +5,7 @@
 */
 import { el, clear, api, state, router, icon, hideTip, showError, skeleton } from "./core.js";
 import { button } from "./ui.js";
-import { dashboard, explore, missions, categories } from "./pages.js";
+import { dashboard, explore, categories } from "./pages.js";
 import { manage, reports } from "./tools.js";
 import { chat } from "./chat.js";
 import { forecast, customers } from "./insights.js";
@@ -15,7 +15,6 @@ const PAGES = [
   { id: "dashboard", title: "Dashboard", about: "How the shop is doing: baskets, members, trends and the busiest days. Pick a date range, then find individual baskets at the bottom.", icon: "dashboard", group: "Analyse", render: dashboard },
   { id: "chat", title: "Ask the data", about: "Ask questions in plain English. Every answer is worked out from the database, never guessed.", icon: "sparkle", group: "Analyse", render: chat },
   { id: "explore", title: "Explore an item", about: "Pick any item and see what it is bought with, drawn as a live network.", icon: "explore", group: "Analyse", render: explore },
-  { id: "missions", title: "Shopping missions", about: "Groups of items that belong together, found with graph search. Move the sliders and watch them change.", icon: "missions", group: "Analyse", render: missions },
   { id: "categories", title: "Categories", about: "Where the purchases go, and which categories are bought together.", icon: "categories", group: "Analyse", render: categories },
   { id: "forecast", title: "Demand forecast", about: "Time series and linear regression: the next months of baskets for the shop or one item, with a likely range, the fitted trend and a stocking table.", icon: "trend", group: "Predict", render: forecast },
   { id: "customers", title: "Customers", about: "Segments of similar shoppers, and churn alerts checked against what members really did.", icon: "users", group: "Predict", render: customers },
