@@ -108,6 +108,9 @@ export async function explore(box, arg) {
 
   const names = el("datalist"); names.id = "item-names";
   state.names.forEach((n) => { const o = el("option"); o.value = n; names.appendChild(o); }); box.appendChild(names);
+  box.appendChild(rangeBar(() => router.go("explore")));          // the same date range as the Dashboard: everything below is for that period only
+  const ranged = Boolean(state.start || state.end);
+  if (ranged) box.appendChild(el("div", "Only baskets in this period are used. A shorter period has fewer baskets, so a pair rests on fewer purchases and chance plays a bigger part: keep the shared-baskets slider up.", "note"));
   const input = el("input"); input.setAttribute("list", "item-names"); input.value = state.item; input.style.width = "220px"; input.placeholder = "Type an item...";
   const by = el("select"); [["lift", "Strongest link (lift)"], ["together", "Most often together"]].forEach(([v, t]) => { const o = el("option", t); o.value = v; by.appendChild(o); });
   let k = 10, minimum = 8;
@@ -126,13 +129,13 @@ export async function explore(box, arg) {
     clear(head); clear(left); clear(right);
     left.appendChild(skeleton(480)); right.appendChild(skeleton(220, 2));
     try {
-      const params = { item, k, min_together: minimum, by: by.value };
-      const [info, graph, rec] = await Promise.all([api("/api/item", { name: item }), api("/api/network", params), api("/api/recommend", params)]);
+      const params = { item, k, min_together: minimum, by: by.value, ...rangeParams() };
+      const [info, graph, rec] = await Promise.all([api("/api/item", { name: item, ...rangeParams() }), api("/api/network", params), api("/api/recommend", params)]);
       clear(left); clear(right);
 
       const card = panel(""); card.classList.add("reveal"); const line = el("div", "", "item-head");
       line.appendChild(el("h2", info.item)); line.appendChild(el("span", info.category, "tag"));
-      [[fmt(info.baskets), "baskets"], [fmt(info.percent_of_baskets) + "%", "of all baskets"], [`#${info.rank}`, `most popular of ${info.of}`], [fmt(info.units), "units bought"]].forEach(([v, t]) => {
+      [[fmt(info.baskets), "baskets"], [fmt(info.percent_of_baskets) + "%", ranged ? `of the ${fmt(info.baskets_in_range)} baskets in this period` : "of all baskets"], [`#${info.rank}`, `most popular of ${info.of}`], [fmt(info.units), "units bought"]].forEach(([v, t]) => {
         const s = el("div", "", "stat"); s.appendChild(el("b", v)); s.appendChild(el("span", t)); line.appendChild(s); });
       const wrap = el("div", "", "spark-wrap"); wrap.appendChild(sparkline(info.monthly.map((m) => m.baskets), { zero: true })); wrap.firstChild.style.cssText = "width:100%;height:56px;position:static";
       wrap.appendChild(el("div", `Baskets per month, ${info.monthly[0].month} to ${info.monthly[info.monthly.length - 1].month}`, "note")); line.appendChild(wrap);
