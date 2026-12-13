@@ -30,11 +30,12 @@ from src.database_manager import DatabaseError
 from src.graph_algorithms import GraphAlgorithms
 from src.item_graph import GraphError, ItemGraph
 from src.query_runner import QueryError
+from src.recommender_evaluator import EvaluationError, RecommenderEvaluator
 from src.report_exporter import ExportError
 
 # Every kind of error the menu knows how to report politely.
 KNOWN_ERRORS = (RepositoryError, AnalyticsError, GraphError, DatabaseError,
-                QueryError, ExportError)
+                QueryError, ExportError, EvaluationError)
 
 
 class UserInterface:
@@ -481,6 +482,7 @@ class UserInterface:
             ("Hidden links: items linked through other items (breadth-first search)", self.hidden_links),
             ("Most connected items", self.connected_items),
             ("About the graph (size and density)", self.graph_summary),
+            ("Test how good the suggestions are (hold-out test)", self.test_suggestions),
         ])
 
     def _rows_to_table(self, rows):
@@ -554,6 +556,18 @@ class UserInterface:
                    "(share of all possible pairs that were bought together)")
         self.write(f"  Baskets in the graph:    {graph.total_baskets}")
         self.logger.log("GRAPH_SUMMARY", f"nodes={graph.node_count()} edges={graph.edge_count()}")
+
+    def test_suggestions(self):
+        self.write("Hides one item from each recent basket and checks whether each method suggests it.")
+        self.write("The earliest 80% of baskets build the graph; the latest 20% are the test. This takes a few seconds...")
+        result = RecommenderEvaluator(self.repository,
+                                      min_together=self.config.get("min_together") // 2).evaluate()
+        self.write(f"Trained on {result['train_baskets']} baskets up to {result['train_until']}; "
+                   f"{result['tested']} tests on {result['test_baskets']} later baskets.")
+        table = pd.DataFrame(result["methods"])[["method", "hits", "tested", "share", "margin"]]
+        table = table.rename(columns={"share": "found_%", "margin": "plus_minus_%"})
+        self._show_table(table, "suggestion_test", result["verdict"])
+        self.logger.log("TEST_SUGGESTIONS", f"tested={result['tested']}")
 
     # ==================================================================
     # 8. SQL

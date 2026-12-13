@@ -54,6 +54,7 @@ from src.demand_forecaster import DemandForecaster, ForecastError
 from src.graph_algorithms import GraphAlgorithms
 from src.item_graph import GraphError, ItemGraph
 from src.query_runner import QueryError, QueryRunner
+from src.recommender_evaluator import EvaluationError, RecommenderEvaluator
 
 HOST = "127.0.0.1"          # this computer only
 PAGE = os.path.join("web", "index.html")
@@ -94,6 +95,7 @@ class WebFrontend:
         self.token = secrets.token_hex(16)   # the secret a page needs to prove it came from us
         self._graph = None           # built the first time it is needed, then reused
         self._range_graphs = {}      # graphs for a chosen date range, built on first use: (start, end) -> graph
+        self._suggestion_tests = {}  # hold-out test results (it takes a few seconds): (start, end) -> result
         self.assistant = ChatAssistant(analytics, repository, self._get_graph)
         self.forecaster = DemandForecaster(repository)
         self.segmenter = CustomerSegmenter(repository)
@@ -109,6 +111,7 @@ class WebFrontend:
             "/api/members": self.api_members,
             "/api/pairs": self.api_pairs,
             "/api/recommend": self.api_recommend,
+            "/api/suggestion_test": self.api_suggestion_test,
             "/api/search": self.api_search,
             "/api/sql": self.api_sql,
             "/api/sql_examples": self.api_sql_examples,
@@ -182,7 +185,7 @@ class WebFrontend:
         try:
             return self._json(200, method(argument))
         except (AnalyticsError, GraphError, QueryError, RepositoryError, ForecastError,
-                SegmentError, ChurnError, ValueError) as error:
+                SegmentError, ChurnError, EvaluationError, ValueError) as error:
             return self._json(400, {"error": str(error)})
         except Exception:                      # a bug: do not leak details to the page
             return self._json(500, {"error": "Something went wrong on the server."})
@@ -230,6 +233,7 @@ class WebFrontend:
         if status == 200:
             self._graph = None                    # the data changed, so the cached graphs are out of date
             self._range_graphs = {}
+            self._suggestion_tests = {}
             if self.logger:
                 self.logger.log(action, json.dumps(data, sort_keys=True)[:300] + " (web)")
         return status, content_type, payload
@@ -381,6 +385,14 @@ class WebFrontend:
         algorithms = GraphAlgorithms(graph)
         return {"direct": algorithms.recommend(item, k, by, minimum),
                 "indirect": algorithms.two_hop_recommendations(item, k)}
+
+    def api_suggestion_test(self, params):
+        """Hold-out test of the 'bought together' suggestions. Slow, so each period is run once."""
+        key = (self._date(params, "start"), self._date(params, "end"))
+        if key not in self._suggestion_tests:
+            evaluator = RecommenderEvaluator(self.repository, min_together=10)
+            self._suggestion_tests[key] = evaluator.evaluate(start_date=key[0], end_date=key[1])
+        return self._suggestion_tests[key]
 
     def api_search(self, params):
         member = params.get("member")

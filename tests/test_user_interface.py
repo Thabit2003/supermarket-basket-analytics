@@ -362,6 +362,19 @@ class TestRelationships(InterfaceTestCase):
         self.assertIn("different_partners", script.text)
         self.assertIn("Items (nodes):           4", script.text)
 
+    def test_suggestion_test_needs_enough_baskets(self):
+        script = self.play(["7", "6", "0", "0"])
+        self.assertIn("Error: At least 20 baskets are needed to run the test.", script.text)
+
+    def test_suggestion_test_prints_every_method_and_a_verdict(self):
+        for number in range(30):
+            self.repo.add_basket(100 + number, f"2015-07-{number % 28 + 1:02d}", ["tea", "coffee"])
+        script = self.play(["7", "6", "n", "0", "0"])
+        for method in ("random", "popular", "together", "confidence", "lift"):
+            self.assertIn(method, script.text)
+        self.assertIn("found_%", script.text)
+        self.assertIn("most-popular list", script.text)
+
     def test_the_graph_is_rebuilt_after_the_data_changes(self):
         # Add a basket that links butter and coffee, which were never together before.
         self.play(["7", "5", "0", "6", "2", "9", "2015-06-06", "butter, coffee", "0",

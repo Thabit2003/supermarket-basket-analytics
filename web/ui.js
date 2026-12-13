@@ -33,6 +33,13 @@ export function segmented(options, onPick, initial = 0) {
 }
 
 // A button with an icon.
+// a coloured message box with an icon. kind "good" is green; anything else is the warning style
+export function banner(kind, text) {
+  const b = el("div", "", "banner " + (kind === "good" ? "good" : ""));
+  b.appendChild(icon(kind === "good" ? "check" : "alert", 18)); b.appendChild(el("span", text));
+  return b;
+}
+
 export function button(text, kind = "", iconName = "") {
   const b = el("button", "", "btn " + kind);
   if (iconName) b.appendChild(icon(iconName, 16));
