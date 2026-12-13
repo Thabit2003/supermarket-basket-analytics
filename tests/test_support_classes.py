@@ -11,6 +11,7 @@ Run all tests from the project root with:
 import json
 import os
 import tempfile
+import time
 import unittest
 from datetime import date
 
@@ -208,6 +209,29 @@ class TestQueryRunner(unittest.TestCase):
         self.assertEqual(set(tables), {"basket_items", "categories", "items", "members", "transactions"})
         self.assertIn("purchase_date", tables["transactions"])
         self.assertIn("name", tables["items"])
+
+    HEAVY = ("SELECT COUNT(*) FROM (WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c "
+             "WHERE x < 1000000000) SELECT x FROM c)")
+
+    def test_a_query_that_runs_too_long_is_stopped(self):
+        runner = QueryRunner(self.db, time_limit=0.2)
+        started = time.monotonic()
+        with self.assertRaises(QueryError) as caught:
+            runner.run(self.HEAVY)
+        self.assertLess(time.monotonic() - started, 3)           # stopped, not run to the end
+        self.assertIn("more than 0.2 seconds", str(caught.exception))
+
+    def test_the_connection_works_normally_after_a_query_was_stopped(self):
+        runner = QueryRunner(self.db, time_limit=0.2)
+        with self.assertRaises(QueryError):
+            runner.run(self.HEAVY)
+        table, _ = runner.run("SELECT COUNT(*) AS n FROM transactions")      # the limit is not left switched on
+        self.assertEqual(table.loc[0, "n"], 2)
+        self.db.connection.execute("INSERT INTO members VALUES (99)")        # and read-only is switched off again
+        self.assertEqual(self.db.count_rows("members"), 3)
+
+    def test_the_default_time_limit_is_two_seconds(self):
+        self.assertEqual(QueryRunner(self.db).time_limit, 2.0)
 
     def test_every_ready_made_query_runs(self):
         for key, (title, sql) in QueryRunner.EXAMPLES.items():
