@@ -268,21 +268,6 @@ class BasketRepository:
             })
         return baskets
 
-    def summary_counts(self):
-        """Return the headline numbers for the dataset as a dictionary."""
-        queries = {
-            "records": "SELECT COUNT(*) FROM basket_items",
-            "units": "SELECT COALESCE(SUM(quantity), 0) FROM basket_items",
-            "members": "SELECT COUNT(*) FROM members",
-            "items": "SELECT COUNT(*) FROM items",
-            "baskets": "SELECT COUNT(*) FROM transactions",
-        }
-        try:
-            return {name: self.connection.execute(sql).fetchone()[0]
-                    for name, sql in queries.items()}
-        except sqlite3.Error as error:
-            raise RepositoryError(f"Could not get the summary: {error}")
-
     # ==================================================================
     # UPDATE
     # ==================================================================

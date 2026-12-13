@@ -7,8 +7,6 @@ Step 5b: the ALGORITHMS that work on the ItemGraph.
     2. most_connected_items ..... ranks items by how many partners they have
     3. recommend ................ "customers who bought X also bought..."
     4. two_hop_recommendations .. BREADTH-FIRST SEARCH for indirect links
-    5. shopping_missions ........ finds GROUPS of items that belong together
-                                  (connected components, found by BFS)
 
 About the heap: the brief lists "priority queue or heap" as an option. It was learned separately
 (Python's heapq module). The alternative would be to sort every candidate and keep the first k. The heap
@@ -230,79 +228,3 @@ class GraphAlgorithms:
             }
             candidates.append(_Ranked((len(middles),), (candidate,), record))
         return [entry.payload for entry in top_k(candidates, k)]
-
-    # ------------------------------------------------------------------
-    # 5. Shopping missions (connected components)
-    # ------------------------------------------------------------------
-    def shopping_missions(self, min_together=10, min_lift=1.5, min_size=3):
-        """Find groups of items that tend to be bought together: "missions".
-
-        Step 1: keep only the STRONG edges: bought together at least
-                min_together times AND with a lift of at least min_lift.
-                (Lift stops the very popular items from linking everything.)
-        Step 2: find the "connected components" of what is left. A component
-                is a group in which you can get from any item to any other by
-                following strong edges. We find them with a breadth-first
-                search from each item not yet placed in a group.
-        Step 3: keep the groups with at least min_size items.
-
-        Returns a list of missions, biggest first. Each mission is a
-        dictionary with its items, number of strong links and average lift.
-
-        The thresholds matter a great deal. On the real data, loose settings
-        (for example 10 baskets and lift 1.2) chain almost everything into
-        one giant group of 71 items, which is not a useful "mission". This
-        is a known weakness of connected components: one weak link can join
-        two groups. Strict defaults (10 baskets, lift 1.5) give small groups.
-        Better methods exist (community detection), see the report.
-
-        Efficiency: O(V + E), because each node and edge is visited once.
-        """
-        graph = self.graph
-
-        # Step 1: the graph of strong links only.
-        strong = {}   # item -> {partner: lift}
-        for a, b, together in graph.edges():
-            if together < min_together:
-                continue
-            lift = graph.lift(a, b)
-            if lift < min_lift:
-                continue
-            strong.setdefault(a, {})[b] = lift
-            strong.setdefault(b, {})[a] = lift
-
-        # Step 2: breadth-first search from every item not yet visited.
-        visited = set()
-        missions = []
-        for start in sorted(strong):
-            if start in visited:
-                continue
-
-            group = []
-            queue = deque([start])
-            visited.add(start)
-            while queue:
-                current = queue.popleft()
-                group.append(current)
-                for partner in strong[current]:
-                    if partner not in visited:
-                        visited.add(partner)
-                        queue.append(partner)
-
-            # Step 3: keep the group if it is big enough.
-            if len(group) < min_size:
-                continue
-            lifts = []
-            for a in group:
-                for b, lift in strong[a].items():
-                    if a < b:
-                        lifts.append(lift)
-            missions.append({
-                "items": sorted(group),
-                "size": len(group),
-                "strong_links": len(lifts),
-                "average_lift": round(sum(lifts) / len(lifts), 2),
-            })
-
-        missions.sort(key=lambda mission: (-mission["size"], mission["items"][0]))
-        return missions

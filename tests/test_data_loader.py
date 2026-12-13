@@ -106,18 +106,6 @@ class TestDataLoader(unittest.TestCase):
         loader.load()
         self.assertEqual(loader.row_count(), 1)
 
-    def test_preview_returns_first_rows(self):
-        path = self.make_csv(
-            "Member_number,Date,itemDescription\n"
-            "1,01-01-2015,a\n"
-            "2,01-01-2015,b\n"
-            "3,01-01-2015,c\n"
-        )
-        loader = DataLoader(path)
-        loader.load()
-        self.assertEqual(len(loader.preview(2)), 2)
-        self.assertEqual(loader.preview(2)[1]["itemDescription"], "b")
-
 
 if __name__ == "__main__":
     unittest.main()

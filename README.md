@@ -18,7 +18,7 @@ version ("Basket Atlas"), both working on the same SQLite database.
 | Graph | Items bought together as a graph: top pairs and recommendations (heap), "two steps away" items (breadth-first search), and a hold-out test that checks whether the suggestions beat a plain most-popular list |
 | SQL | A read-only SQL console with the table list and ready-made example queries |
 | Charts | Seven report-quality charts drawn with matplotlib, saved as PNG files |
-| Extras | Export to CSV, activity log, settings file, input checking, 506 unit tests, ask-the-data chat assistant, demand forecast (time series and linear regression), customer segments and churn alerts |
+| Extras | Export to CSV, activity log, settings file, input checking, 490 unit tests, ask-the-data chat assistant, demand forecast (time series and linear regression), customer segments and churn alerts |
 
 ## Install
 
@@ -65,7 +65,7 @@ Press Ctrl+K to jump to any page, an item or a basket number.
 
 **Safety:** the server only listens on this computer (127.0.0.1). Every change needs a secret
 token and a matching origin, edits are blocked in read-only mode, and the SQL tab accepts one
-`SELECT` only, on a read-only connection, with at most 200 rows. There is no login: the mode is
+`SELECT` only, on a read-only connection, with at most 200 rows and a 2-second limit. There is no login: the mode is
 chosen by how you start the program.
 
 ## Project layout
@@ -181,7 +181,7 @@ The categories are our own grouping, because the dataset has none.
 python -m unittest discover -s tests
 ```
 
-506 tests, all passing. To see how much code they run (about 96%):
+490 tests, all passing. To see how much code they run (about 96%):
 
 ```
 pip install coverage
