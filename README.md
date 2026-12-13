@@ -75,7 +75,7 @@ supermarket-basket-analytics/
 ├── requirements.txt     The libraries to install
 ├── src/                 The classes, one file per job (see below)
 ├── web/                 The browser front end (HTML, CSS, JavaScript)
-├── sql/schema.sql       The database design
+├── sql/                 The database design (schema.sql) and the SQL examples (see below)
 ├── data/
 │   ├── raw/             The original dataset (never edited)
 │   └── processed/       The cleaned CSV and the database the program builds
@@ -126,6 +126,19 @@ basket_items (transaction_id -> transactions, item_id -> items, quantity)
 A basket is one member's purchases on one day, so `(member_id, purchase_date)` is unique.
 Deleting a basket deletes its items (`ON DELETE CASCADE`). Every value that comes from a user
 goes into SQL as a `?` placeholder, never into the SQL text.
+
+### SQL examples
+
+`sql/example_queries.sql` has 11 read queries (joins, grouping, subqueries, a self-join, search
+filters) and `sql/crud_examples.sql` shows inserting, updating and deleting a basket, plus four
+rules the database refuses to break. `sql/example_outputs.md` holds every query with its real
+output, and an `EXPLAIN QUERY PLAN` comparison with and without the indexes. To regenerate it:
+
+```
+python sql/run_examples.py > sql/example_outputs.md
+```
+
+The queries that change data run on an in-memory copy, so the real database is never touched.
 
 ## The dataset
 
