@@ -20,7 +20,7 @@ memory. This graph has no direction: if tea goes with coffee, coffee goes
 with tea.
 
 This class only HOLDS and answers questions about the graph. The algorithms
-that search it (top pairs, recommendations, shopping missions) live in
+that search it (top pairs, recommendations, two-step links) live in
 graph_algorithms.py, so each file has one job.
 """
 

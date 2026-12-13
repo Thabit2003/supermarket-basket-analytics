@@ -185,7 +185,7 @@ class UserInterface:
             ("Basket sizes and repeat purchases", self.basket_menu),
             ("Search and filter baskets", self.search_baskets),
             ("Add, change or delete a basket", self.manage_menu),
-            ("Item relationships (pairs, recommendations, shopping missions)", self.graph_menu),
+            ("Item relationships (pairs, recommendations, hidden links)", self.graph_menu),
             ("Run an SQL query", self.sql_menu),
             ("Refresh data (reload the CSV, clean it, rebuild the database)", self.refresh),
             ("Recent activity log", self.show_log),
@@ -479,7 +479,6 @@ class UserInterface:
             ("Pairs of items bought together", self.top_pairs),
             ("Customers who bought X also bought... (recommendations)", self.recommend),
             ("Hidden links: items linked through other items (breadth-first search)", self.hidden_links),
-            ("Shopping missions (groups of items that belong together)", self.missions),
             ("Most connected items", self.connected_items),
             ("About the graph (size and density)", self.graph_summary),
         ])
@@ -537,29 +536,6 @@ class UserInterface:
         self._show_table(table, "hidden_links_" + item,
                          "'via' shows some of the items that connect them.")
         self.logger.log("HIDDEN_LINKS", f"item={item} n={n} min_together={minimum}")
-
-    def missions(self):
-        algorithms = self._get_algorithms()
-        default_together = self.config.get("mission_min_together")
-        default_lift = self.config.get("mission_min_lift")
-        default_size = self.config.get("mission_min_size")
-        together = self._ask_int(f"Smallest shared baskets [{default_together}]: ", default=default_together)
-        lift_text = self._ask(f"Smallest lift [{default_lift}]: ")
-        try:
-            lift = float(lift_text) if lift_text else default_lift
-        except ValueError:
-            raise GraphError(f"'{lift_text}' is not a number.")
-        size = self._ask_int(f"Smallest group size [{default_size}]: ", default=default_size)
-
-        missions = algorithms.shopping_missions(together, lift, size)
-        if not missions:
-            self.write("No groups found. Try a lower lift or fewer shared baskets.")
-        for number, mission in enumerate(missions, start=1):
-            self.write(f"Mission {number}: {mission['size']} items, "
-                       f"{mission['strong_links']} strong links, average lift {mission['average_lift']}")
-            self.write("   " + ", ".join(mission["items"]))
-        self.write("Loose settings can chain many items into one big group; stricter ones give small groups.")
-        self.logger.log("MISSIONS", f"together={together} lift={lift} size={size} found={len(missions)}")
 
     def connected_items(self):
         algorithms = self._get_algorithms()

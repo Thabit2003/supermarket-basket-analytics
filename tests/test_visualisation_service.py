@@ -62,8 +62,7 @@ class ChartTestCase(unittest.TestCase):
             return ItemGraph.from_baskets([b["items"] for b in repository.search_baskets()])
 
         self.folder = tempfile.TemporaryDirectory()
-        return VisualisationService(analytics, graph, os.path.join(self.folder.name, "charts"),
-                                    mission_settings=(2, 1.0, 2))
+        return VisualisationService(analytics, os.path.join(self.folder.name, "charts"))
 
     def tearDown(self):
         self.db.close()

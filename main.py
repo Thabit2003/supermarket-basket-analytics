@@ -105,17 +105,14 @@ def main():
     def graph_provider():
         return ItemGraph.from_baskets([b["items"] for b in repository.search_baskets()])
 
-    mission_settings = (config.get("mission_min_together"), config.get("mission_min_lift"),
-                        config.get("mission_min_size"))
-    visualiser = VisualisationService(analytics, graph_provider, config.get("chart_folder"),
-                                      mission_settings)
+    visualiser = VisualisationService(analytics, config.get("chart_folder"))
     if "--web" in sys.argv:
         try:
             read_only = "--read-only" in sys.argv
             print("Read-only mode: the page cannot change any data." if read_only
                   else "The page can add, change and delete baskets. Use --read-only to stop that.")
             WebFrontend(analytics, repository, QueryRunner(database), visualiser, graph_provider,
-                        mission_settings, logger=ActivityLogger(config.get("log_file")),
+                        logger=ActivityLogger(config.get("log_file")),
                         editable=not read_only).serve()
         except OSError as error:   # most often: the port is already in use
             print(f"Could not start the web server: {error}")

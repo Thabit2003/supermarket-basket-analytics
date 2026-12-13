@@ -5,7 +5,7 @@ Reads the settings file (config.json).
 
 A configuration file keeps settings such as file paths and default
 thresholds OUT of the code. To change where the database lives, or how
-strict the shopping-missions are, you edit config.json and do not touch
+many results a list shows, you edit config.json and do not touch
 any Python.
 
 If a setting is missing from the file, a built-in default is used. If a
@@ -37,9 +37,6 @@ class AppConfig:
         "chart_folder": "outputs/charts",
         "top_n": 10,
         "min_together": 20,
-        "mission_min_together": 10,
-        "mission_min_lift": 1.5,
-        "mission_min_size": 3,
     }
 
     def __init__(self, values=None):
@@ -83,9 +80,6 @@ class AppConfig:
             elif isinstance(default, int):
                 if not isinstance(value, int) or value < 1:
                     raise ConfigError(f"Setting '{key}' must be a whole number of 1 or more.")
-            else:   # a decimal number such as mission_min_lift
-                if not isinstance(value, (int, float)) or value <= 0:
-                    raise ConfigError(f"Setting '{key}' must be a number above 0.")
 
     def get(self, key):
         """Return one setting."""

@@ -7,8 +7,5 @@
     "export_folder": "outputs/exports",
     "chart_folder": "outputs/charts",
     "top_n": 10,
-    "min_together": 20,
-    "mission_min_together": 10,
-    "mission_min_lift": 1.5,
-    "mission_min_size": 3
+    "min_together": 20
 }

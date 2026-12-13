@@ -13,9 +13,9 @@ version ("Basket Atlas"), both working on the same SQLite database.
 | Data | Load the CSV, clean it (names, duplicates, dates), rebuild the database at any time |
 | Database | Five linked SQLite tables; search baskets by member, item, date range or size; add, change and delete baskets |
 | Analytics | Top and least bought items, categories, members, monthly and daily activity, basket sizes, repeat customers |
-| Graph | Items bought together as a graph: top pairs and recommendations (heap), "two steps away" items and shopping missions (breadth-first search) |
+| Graph | Items bought together as a graph: top pairs and recommendations (heap), "two steps away" items (breadth-first search) |
 | SQL | A read-only SQL console with the table list and ready-made example queries |
-| Charts | Eight report-quality charts drawn with matplotlib, saved as PNG files |
+| Charts | Seven report-quality charts drawn with matplotlib, saved as PNG files |
 | Extras | Export to CSV, activity log, settings file, input checking, 491 unit tests, ask-the-data chat assistant, demand forecast (time series and linear regression), customer segments and churn alerts |
 
 ## Install
@@ -44,7 +44,7 @@ Press Ctrl+C in the terminal to stop the web server.
 Choose a number and press Enter. `0` goes back. The main menu has: dataset overview, item
 popularity, members and activity over time, basket sizes and repeat purchases, search and filter
 baskets, add / change / delete a basket, item relationships (pairs, recommendations, hidden links,
-shopping missions), an SQL query, charts, refresh data and the recent activity log.
+most connected items), an SQL query, charts, refresh data and the recent activity log.
 
 ### The browser version
 
@@ -53,7 +53,6 @@ shopping missions), an SQL query, charts, refresh data and the recent activity l
 | Analyse | Dashboard | How is the shop doing over a date range? Find baskets by filters, or with your own SQL |
 | Analyse | Ask the data | Plain-English questions, answered from the database (no outside AI service) |
 | Analyse | Explore an item | What is this item bought with? |
-| Analyse | Shopping missions | Which items belong together? |
 | Analyse | Categories | Where do the purchases go? |
 | Predict | Demand forecast | What are the next months of baskets likely to be? |
 | Predict | Customers | Which kinds of shopper are there, and who has gone quiet? |

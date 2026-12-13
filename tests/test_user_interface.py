@@ -356,23 +356,15 @@ class TestRelationships(InterfaceTestCase):
         script = self.play(["7", "2", "unicorn meat", "", "", "", "0", "0"])
         self.assertIn("Error: 'unicorn meat' is not in the graph.", script.text)
 
-    def test_shopping_missions(self):
-        script = self.play(["7", "4", "1", "1.0", "2", "0", "0"])
-        self.assertIn("Mission 1: 4 items", script.text)
-
-    def test_a_non_numeric_lift_shows_an_error(self):
-        script = self.play(["7", "4", "1", "high", "2", "0", "0"])
-        self.assertIn("Error: 'high' is not a number.", script.text)
-
     def test_hidden_links_and_connected_items_and_summary(self):
-        script = self.play(["7", "3", "tea", "", "1", "n", "5", "", "n", "6", "0", "0"])
+        script = self.play(["7", "3", "tea", "", "1", "n", "4", "", "n", "5", "0", "0"])
         self.assertIn("Items linked to 'tea'", script.text)
         self.assertIn("different_partners", script.text)
         self.assertIn("Items (nodes):           4", script.text)
 
     def test_the_graph_is_rebuilt_after_the_data_changes(self):
         # Add a basket that links butter and coffee, which were never together before.
-        self.play(["7", "6", "0", "6", "2", "9", "2015-06-06", "butter, coffee", "0",
+        self.play(["7", "5", "0", "6", "2", "9", "2015-06-06", "butter, coffee", "0",
                    "7", "2", "butter", "", "", "1", "n", "0", "0"])
         self.assertIn("coffee", self.last_script.text.split("Customers who bought 'butter'")[1])
 

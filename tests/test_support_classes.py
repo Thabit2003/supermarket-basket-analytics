@@ -64,15 +64,10 @@ class TestAppConfig(TempFolderTestCase):
 
     def test_wrong_types_raise_errors(self):
         bad_values = [{"top_n": "ten"}, {"top_n": 0}, {"top_n": 2.5}, {"top_n": True},
-                      {"database": 5}, {"database": ""}, {"mission_min_lift": "high"},
-                      {"mission_min_lift": 0}, {"mission_min_lift": -1}]
+                      {"database": 5}, {"database": ""}]
         for bad in bad_values:
             with self.assertRaises(ConfigError, msg=str(bad)):
                 AppConfig.load(self.write_file("c.json", json.dumps(bad)))
-
-    def test_decimal_setting_accepts_whole_and_decimal_numbers(self):
-        config = AppConfig.load(self.write_file("c.json", json.dumps({"mission_min_lift": 2})))
-        self.assertEqual(config.get("mission_min_lift"), 2)
 
     def test_unknown_settings_are_ignored(self):
         config = AppConfig.load(self.write_file("c.json", json.dumps({"colour": "blue"})))
