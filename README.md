@@ -175,6 +175,30 @@ After cleaning: 836 item names tidied, 759 repeated rows merged into quantities,
 basket lines in 14,963 baskets from 3,898 members and 165 items, from 2014-01-01 to 2015-12-30.
 The categories are our own grouping, because the dataset has none.
 
+## Data and privacy
+
+The dataset was supplied with the WM9QF-15 coursework brief. It has no names, addresses or other
+direct identifiers, only a member number, a date and an item. That makes it pseudonymous, not
+anonymous: a shop that holds the loyalty-card records could link member numbers back to people,
+so under UK GDPR real data like this would still be personal data.
+
+What the program does to protect it:
+
+- It uses only the three columns in the file and adds no other personal information.
+- The web server answers only this computer (127.0.0.1) and checks the Host, Origin and a CSRF
+  token on every request that changes data.
+- `--read-only` starts the dashboard so that nothing can be changed.
+- The SQL console runs one SELECT on a read-only connection, returns at most 200 rows and stops
+  any query after two seconds.
+- Churn flags are advisory. The churn page shows that, checked against what really happened,
+  "at risk" members left about as often as "active" ones, so the flags describe past behaviour and
+  should not be used to treat a customer differently.
+
+What it does not do: there is no login, member numbers are stored as they are, and the activity
+log keeps every change with no time limit. Running it on real customer data would need sign-in
+with roles, pseudonymised member numbers, a retention period and a data protection impact
+assessment first. The reflective report (Appendix E) lists these in full.
+
 ## Tests
 
 ```
