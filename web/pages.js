@@ -1,5 +1,5 @@
 /*
-  pages.js: the four analysis pages: Dashboard, Explore an item, Shopping missions, Categories.
+  pages.js: the three analysis pages: Dashboard, Explore an item, Categories.
   Written with AI assistance, then reviewed and tested by the author.
   Every number and sentence on these pages is worked out from the server's answers; none is typed in.
 */
@@ -157,42 +157,6 @@ export async function explore(box, arg) {
   }
   input.onchange = go; by.onchange = go;
   go();
-}
-
-// ====================================================================== Shopping missions
-export async function missions(box) {
-  const settings = { together: 10, lift: 1.5, size: 3 };
-  const intro = panel("What is a shopping mission?", "A mission is a group of items that tend to be bought together: items joined by links that are strong in BOTH ways, bought together often enough and far more than chance. The groups are found again, with breadth-first search, every time you move a slider. Set them loose and unrelated items chain into one huge group.");
-  box.appendChild(intro);
-  const controls = el("div", "", "row"); controls.style.marginTop = "16px"; box.appendChild(controls);
-  const out = el("div"); box.appendChild(out);
-  const redraw = debounce(draw, 250);
-  controls.appendChild(slider("Shared baskets at least", 3, 40, 1, settings.together, (v) => { settings.together = v; redraw(); }));
-  controls.appendChild(slider("Lift at least", 1, 3, 0.1, settings.lift, (v) => { settings.lift = v; redraw(); }));
-  controls.appendChild(slider("Group size at least", 2, 8, 1, settings.size, (v) => { settings.size = v; redraw(); }));
-  async function draw() {
-    clear(out); out.appendChild(skeleton(300));
-    try {
-      const d = await api("/api/missions", { min_together: settings.together, min_lift: settings.lift, min_size: settings.size });
-      clear(out);
-      const shown = d.missions.slice(0, 12);
-      out.appendChild(el("div", `${d.missions.length} mission${d.missions.length === 1 ? "" : "s"} found` + (d.missions.length > shown.length ? ` (the ${shown.length} biggest are drawn)` : "") + ". Drag items around; click one to explore it.", "note"));
-      if (!shown.length) { out.appendChild(emptyState("missions", "No groups at these settings. Lower the lift or the shared baskets.")); return; }
-      const grid = el("div", "", "missions"); out.appendChild(grid);
-      shown.forEach((m, n) => {
-        const card = reveal(el("div", "", "panel mission"), n); card.appendChild(el("h3", `Mission ${n + 1}`));
-        card.appendChild(el("div", `${m.size} items · ${m.strong_links} strong links · average lift ${m.average_lift}`, "meta")); grid.appendChild(card);
-        if (m.size > 40) {                                 // the server draws at most 40 items; say why instead of failing
-          const warn = el("div", "", "banner"); warn.appendChild(icon("alert", 18));
-          warn.appendChild(el("span", `This group chains ${m.size} items together, which is too many to draw. That is what happens when the settings are too loose: popular items link everything into one blob, and the group stops meaning anything. Raise the lift or the shared baskets.`));
-          card.appendChild(warn); return;
-        }
-        api("/api/network", { items: m.items.join("|"), min_together: settings.together, min_lift: settings.lift })
-          .then((g) => network(card, g, { width: 400, height: 290, small: true, onNodeClick: (name) => router.go("explore", name) })).catch((e) => showError(card, e));
-      });
-    } catch (e) { clear(out); showError(out, e); }
-  }
-  draw();
 }
 
 // ====================================================================== Categories
