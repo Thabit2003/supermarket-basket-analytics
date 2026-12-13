@@ -140,6 +140,16 @@ python sql/run_examples.py > sql/example_outputs.md
 
 The queries that change data run on an in-memory copy, so the real database is never touched.
 
+### Benchmarks
+
+`benchmarks/run_benchmarks.py` measures the efficiency claims: heap against sorting for the best k
+items, the dictionary-based graph against a list scan, and indexes against none. The results are in
+`benchmarks/results.md`. To rerun them (about a minute):
+
+```
+python benchmarks/run_benchmarks.py > benchmarks/results.md
+```
+
 ## The dataset
 
 `data/raw/Supermarket_dataset_PAI.csv`: 38,765 rows, one row per item bought.
