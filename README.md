@@ -173,6 +173,11 @@ python benchmarks/run_benchmarks.py > benchmarks/results.md
 shuffle test and a significance test for every pair. Results: `analysis/pair_significance_results.md`.
 To rerun it (about two minutes): `python analysis/pair_significance.py`.
 
+`analysis/robustness_checks.py` repeats the suggestion hold-out test inside 2014 and inside 2015 on their own,
+and tests pair significance with a Benjamini-Hochberg false-discovery-rate correction as well as
+Bonferroni, including pairs bought together LESS often than chance. To rerun it:
+`python analysis/robustness_checks.py`.
+
 `analysis/popularity_depth.py` asks why no item link beats the plain popularity list in the hold-out test. It
 repeats the same split and adds a member-history method, results by basket size, and how strong the
 pairs really are. To rerun it: `python analysis/popularity_depth.py`.
