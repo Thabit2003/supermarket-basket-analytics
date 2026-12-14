@@ -18,7 +18,7 @@ version ("Basket Atlas"), both working on the same SQLite database.
 | Graph | Items bought together as a graph: top pairs and recommendations (heap), "two steps away" items (breadth-first search), and a hold-out test that checks whether the suggestions beat a plain most-popular list |
 | SQL | A read-only SQL console with the table list and ready-made example queries |
 | Charts | Seven report-quality charts drawn with matplotlib, saved as PNG files |
-| Extras | Export to CSV, activity log, settings file, input checking, 517 unit tests, ask-the-data chat assistant, demand forecast (time series and linear regression), customer segments and churn alerts |
+| Extras | Export to CSV, activity log, settings file, input checking, 518 unit tests, ask-the-data chat assistant, demand forecast (time series and linear regression), customer segments and churn alerts |
 
 ## Install
 
@@ -214,7 +214,7 @@ a retention period and a data protection impact assessment first. The reflective
 python -m unittest discover -s tests
 ```
 
-517 tests, all passing. To see how much code they run (about 96%):
+518 tests, all passing. To see how much code they run (about 96%):
 
 ```
 pip install coverage
