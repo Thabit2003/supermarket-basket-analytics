@@ -14,6 +14,8 @@ import os
 import unittest
 from datetime import date, timedelta
 
+import numpy as np
+
 from src.basket_repository import BasketRepository
 from src.category_mapper import CategoryMapper
 from src.churn_monitor import ChurnError, ChurnMonitor
@@ -237,6 +239,18 @@ class TestCustomerSegmenter(unittest.TestCase):
         curve = [c["inertia"] for c in self.seg.elbow_curve(5)]
         self.assertEqual(curve, sorted(curve, reverse=True))
 
+    def test_each_point_goes_to_its_nearest_centre_and_the_centres_are_the_group_means(self):
+        # three tight pairs far apart: the right answer is known without running the code.
+        # (Two groups would not do: giving every point to the farthest centre only swaps their labels.)
+        points = np.array([[0.0, 0.0], [0.0, 1.0], [10.0, 10.0], [10.0, 11.0], [20.0, 0.0], [20.0, 1.0]])
+        labels, centres, inertia = CustomerSegmenter._kmeans(points, 3)
+        self.assertEqual(len({labels[0], labels[2], labels[4]}), 3)
+        for first in (0, 2, 4):
+            self.assertEqual(labels[first], labels[first + 1])
+        for pair, centre in (((0, 1), [0.0, 0.5]), ((2, 3), [10.0, 10.5]), ((4, 5), [20.0, 0.5])):
+            self.assertTrue(np.allclose(centres[labels[pair[0]]], centre))
+        self.assertAlmostEqual(inertia, 1.5)                 # six points, each 0.5 from its centre: 6 x 0.25
+
     def test_segment_of_one_member(self):
         self.assertTrue(self.seg.segment_of(1, 2)["segment"]["name"].startswith("Loyal regulars"))
         with self.assertRaises(SegmentError):
@@ -279,6 +293,23 @@ class TestChurnMonitor(unittest.TestCase):
     def test_the_same_absence_is_judged_against_each_members_own_rhythm(self):
         rows = self.rows(as_of="2015-09-01")                # member 3 last visited 2015-08-30 on a 120-day rhythm
         self.assertEqual(rows[3]["status"], "Active")
+
+    def test_a_member_exactly_on_a_status_line_gets_the_worse_status(self):
+        # usual gap 10 days. 15 days away is a ratio of exactly 1.5 (slipping), 30 days away exactly 3 (at risk)
+        first = date(2015, 1, 1)
+        visits = {1: [first, first + timedelta(days=10), first + timedelta(days=20)],
+                  2: [first, first + timedelta(days=10), first + timedelta(days=20)]}
+        slipping = self.monitor.assess(as_of=(first + timedelta(days=35)).isoformat(), visits=visits)["rows"][0]
+        at_risk = self.monitor.assess(as_of=(first + timedelta(days=50)).isoformat(), visits=visits)["rows"][0]
+        self.assertEqual((slipping["ratio"], slipping["status"]), (1.5, "Slipping"))
+        self.assertEqual((at_risk["ratio"], at_risk["status"]), (3.0, "At risk"))
+
+    def test_visits_listed_twice_on_one_day_do_not_divide_by_zero(self):
+        day = date(2015, 1, 1)
+        visits = {1: [day, day, day]}                         # every gap is 0 days
+        row = self.monitor.assess(as_of="2015-01-06", visits=visits)["rows"][0]
+        self.assertEqual(row["typical_gap_days"], 1)          # a gap of 0 is treated as 1
+        self.assertEqual(row["ratio"], 5.0)
 
     def test_members_with_too_few_visits_are_not_judged(self):
         self.assertNotIn(4, self.rows())
