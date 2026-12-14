@@ -9,7 +9,8 @@ The starting point of the program. It does three things:
 
 Run it with:
     py main.py             start the menu (builds the database first if needed)
-    py main.py --rebuild   rebuild the database from the CSV file, then start
+    py main.py --rebuild   rebuild the database from the CSV file, then start (asks first;
+                           add --yes to skip the question)
     py main.py --web       start the browser version instead (open http://127.0.0.1:8000)
     py main.py --web --read-only   the browser version, with editing switched off
 
@@ -65,12 +66,32 @@ def build_database(config, database):
     # build the database
     if database.connection is None:
         database.connect()
-    database.drop_tables()   # start fresh, so running it twice gives the same result
-    database.create_schema(config.get("schema"))
-    database.load_records(cleaner.cleaned, CategoryMapper())
+    # start fresh, so running it twice gives the same result; all or nothing, so a failure keeps the old data
+    database.rebuild(config.get("schema"), cleaner.cleaned, CategoryMapper())
     counts = ", ".join(f"{table} {database.count_rows(table)}" for table in DatabaseManager.TABLES)
     lines.append(f"Database built at {config.get('database')}: {counts}")
     return lines
+
+
+def should_rebuild(database, arguments, ask=input):
+    """True if the database should be built from the CSV file now.
+
+    An empty or missing database is always built. An existing one is only rebuilt when --rebuild
+    is given, and a rebuild deletes every basket added, changed or deleted since the last build,
+    so it asks first (--yes skips the question, for scripts). No answer counts as no.
+    """
+    if not database_is_ready(database):
+        return True
+    if "--rebuild" not in arguments:
+        return False
+    if "--yes" in arguments:
+        return True
+    print("--rebuild deletes the current database, including every basket added, changed or")
+    print("deleted since it was last built, and builds it again from the CSV file.")
+    try:
+        return ask("Continue? (y/N): ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
 
 
 def database_is_ready(database):
@@ -91,10 +112,12 @@ def main():
     database = DatabaseManager(config.get("database"))
     try:
         database.connect()
-        if "--rebuild" in sys.argv or not database_is_ready(database):
+        if should_rebuild(database, sys.argv):
             print("Building the database from the CSV file...")
             for line in build_database(config, database):
                 print("  " + line)
+        elif "--rebuild" in sys.argv:
+            print("Nothing was changed.")
     except (DataLoadError, DataCleanError, DatabaseError) as error:
         print(f"Error: {error}")
         database.close()

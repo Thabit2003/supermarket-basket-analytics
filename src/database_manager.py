@@ -86,20 +86,66 @@ class DatabaseManager:
         records         : the list of dictionaries from DataCleaner
         category_mapper : a CategoryMapper, used to give each item a category
 
-        Everything is loaded in ONE transaction: either all of it is saved,
-        or (if anything fails) none of it is. That stops us ending up with
-        a half-filled database.
+        Everything is loaded in one transaction: either all of it is saved, or, if anything
+        fails, none of it is. That stops a half-filled database.
         """
         self._require_connection()
         try:
             with self.connection:  # commits at the end, rolls back on an error
-                category_ids = self._insert_categories(category_mapper)
-                item_ids = self._insert_items(records, category_mapper, category_ids)
-                self._insert_members(records)
-                basket_ids = self._insert_baskets(records)
-                self._insert_basket_items(records, basket_ids, item_ids)
+                self._load(records, category_mapper)
         except sqlite3.Error as error:
             raise DatabaseError(f"Could not load the records: {error}")
+
+    def rebuild(self, schema_path, records, category_mapper):
+        """Drop every table, recreate it from the schema file and load the records, all or nothing.
+
+        Dropping and reloading separately would leave an empty database if the reload failed.
+        Here the whole rebuild is one transaction (SQLite can undo table changes too), so any
+        failure puts the database back exactly as it was.
+        """
+        self._require_connection()
+        try:
+            with open(schema_path, "r", encoding="utf-8") as file:
+                script = file.read()
+        except OSError as error:
+            raise DatabaseError(f"Could not read the schema file '{schema_path}': {error}")
+        try:
+            self.connection.execute("BEGIN")
+            for table in reversed(self.TABLES):
+                self.connection.execute("DROP TABLE IF EXISTS " + table)   # table comes from our fixed TABLES list
+            for statement in self._statements(script):
+                self.connection.execute(statement)
+            self._load(records, category_mapper)
+            self.connection.commit()
+        except sqlite3.Error as error:
+            self.connection.rollback()
+            raise DatabaseError(f"The rebuild failed, so nothing was changed: {error}")
+        except Exception:                       # bad input of any other kind: undo, then let it through
+            self.connection.rollback()
+            raise
+
+    @staticmethod
+    def _statements(script):
+        """The statements of a SQL script, one at a time.
+
+        executescript() cannot be used inside a transaction (it commits first), so the script is
+        split here. sqlite3.complete_statement knows when a semicolon really ends a statement.
+        """
+        statement = ""
+        for line in script.splitlines(keepends=True):
+            statement += line
+            if sqlite3.complete_statement(statement):
+                if statement.strip().rstrip(";").strip():
+                    yield statement
+                statement = ""
+
+    def _load(self, records, category_mapper):
+        """The inserts shared by load_records and rebuild. The caller owns the transaction."""
+        category_ids = self._insert_categories(category_mapper)
+        item_ids = self._insert_items(records, category_mapper, category_ids)
+        self._insert_members(records)
+        basket_ids = self._insert_baskets(records)
+        self._insert_basket_items(records, basket_ids, item_ids)
 
     def _insert_categories(self, category_mapper):
         """Add every category. Returns a dictionary: category name -> id."""

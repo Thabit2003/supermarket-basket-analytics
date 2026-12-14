@@ -170,6 +170,68 @@ class TestLoading(DatabaseTestCase):
         self.assertEqual(self.db.count_rows("members"), 0)
 
 
+class TestRebuild(DatabaseTestCase):
+    """rebuild() replaces everything in one go, or changes nothing."""
+
+    def setUp(self):
+        super().setUp()
+        self.mapper = CategoryMapper()
+        self.db.load_records([make_record(member=7, item="tea"), make_record(member=8, item="coffee")], self.mapper)
+
+    def counts(self):
+        return {table: self.db.count_rows(table) for table in DatabaseManager.TABLES}
+
+    def test_rebuild_replaces_the_old_data_with_the_new(self):
+        self.db.rebuild(SCHEMA_FILE, [make_record(member=1, item="whole milk")], self.mapper)
+        self.assertEqual(self.db.count_rows("transactions"), 1)
+        row = self.db.connection.execute("SELECT member_id FROM transactions").fetchone()
+        self.assertEqual(row[0], 1)
+
+    def test_rebuild_works_on_a_database_with_no_tables_yet(self):
+        fresh = DatabaseManager(":memory:")
+        fresh.connect()
+        fresh.rebuild(SCHEMA_FILE, [make_record()], self.mapper)
+        self.assertEqual(fresh.count_rows("basket_items"), 1)
+        fresh.close()
+
+    def test_a_failing_rebuild_keeps_the_old_database_exactly(self):
+        before = self.counts()
+        bad = [make_record(member=1), make_record(member=2, day="not a date")]
+        with self.assertRaises(Exception):
+            self.db.rebuild(SCHEMA_FILE, bad, self.mapper)
+        self.assertEqual(self.counts(), before)
+        self.assertEqual(self.db.connection.execute("SELECT member_id FROM members ORDER BY member_id").fetchall(),
+                         [(7,), (8,)])
+
+    def test_an_error_raised_by_sqlite_part_way_also_keeps_the_old_data(self):
+        before = self.counts()
+        bad = [make_record(member="abc")]       # a text member number: SQLite refuses it, after the tables were dropped
+        with self.assertRaises(DatabaseError) as caught:
+            self.db.rebuild(SCHEMA_FILE, bad, self.mapper)
+        self.assertIn("nothing was changed", str(caught.exception))
+        self.assertEqual(self.counts(), before)
+
+    def test_a_record_with_a_missing_field_keeps_the_old_data_and_the_connection_works(self):
+        before = self.counts()
+        with self.assertRaises(KeyError):
+            self.db.rebuild(SCHEMA_FILE, [{"Member_number": 1}], self.mapper)
+        self.assertEqual(self.counts(), before)
+        self.db.rebuild(SCHEMA_FILE, [make_record(member=3)], self.mapper)          # a later rebuild still works
+        self.assertEqual(self.db.count_rows("members"), 1)
+
+    def test_a_missing_schema_file_changes_nothing(self):
+        before = self.counts()
+        with self.assertRaises(DatabaseError):
+            self.db.rebuild("no_such_schema.sql", [make_record()], self.mapper)
+        self.assertEqual(self.counts(), before)
+
+    def test_a_schema_with_a_semicolon_inside_a_comment_or_text_is_split_correctly(self):
+        script = "-- one; two\nCREATE TABLE a (x TEXT DEFAULT 'a;b');\n\n-- end\nCREATE TABLE b (y);\n"
+        statements = list(DatabaseManager._statements(script))
+        self.assertEqual(len(statements), 2)
+        self.assertIn("'a;b'", statements[0])
+
+
 class TestManagerBehaviour(unittest.TestCase):
 
     def test_using_database_before_connect_raises_error(self):
