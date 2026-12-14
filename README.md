@@ -173,6 +173,10 @@ python benchmarks/run_benchmarks.py > benchmarks/results.md
 shuffle test and a significance test for every pair. Results: `analysis/pair_significance_results.md`.
 To rerun it (about two minutes): `python analysis/pair_significance.py`.
 
+`analysis/popularity_depth.py` asks why no item link beats the plain popularity list in the hold-out test. It
+repeats the same split and adds a member-history method, results by basket size, and how strong the
+pairs really are. To rerun it: `python analysis/popularity_depth.py`.
+
 ### Do the tests catch bugs?
 
 High coverage only shows that code ran, not that its results were checked.
