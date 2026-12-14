@@ -41,6 +41,7 @@ function downloadCsv(columns, rows, filename) {
 function filterPane(host) {
   const fields = {}, row = el("div", "", "row"), editable = state.session.editable;
   [["member", "Member number", "number", "140px"], ["item", "Contains item", "text", "200px"], ["min_size", "At least this many items", "number", "190px"]]
+    .filter(([key]) => key !== "member" || editable)               // read-only mode: no searching by member number
     .forEach(([key, label, type, width]) => { const i = textInput(type, "", width); if (key === "item") i.setAttribute("list", "item-names"); fields[key] = i; row.appendChild(field(label, i)); });
   const go = button("Filter", "primary", "search"), reset = button("Clear", "", "x"), save = button("Download CSV", "", "download");
   row.appendChild(go); row.appendChild(reset); row.appendChild(save);
@@ -77,7 +78,7 @@ function filterPane(host) {
 }
 
 async function sqlPane(host) {
-  host.appendChild(el("div", "One SELECT statement. The database refuses any change, and at most 200 rows come back. A query that runs for more than 2 seconds is stopped. Press Ctrl+Enter to run. The date range above does not apply here: write the dates into your query.", "note"));
+  host.appendChild(el("div", "One SELECT statement. The database refuses any change, and at most 200 rows come back. A query that runs for more than 2 seconds is stopped. Press Ctrl+Enter to run. The date range above does not apply here: write the dates into your query." + (state.session.editable ? "" : " Member numbers are hidden in read-only mode, so a query cannot read member_id."), "note"));
   const area = el("textarea");
   area.value = "SELECT c.name AS category, COUNT(*) AS purchases\nFROM basket_items b\nJOIN items i ON i.item_id = b.item_id\nJOIN categories c ON c.category_id = i.category_id\nGROUP BY c.category_id\nORDER BY purchases DESC";
   area.spellcheck = false; host.appendChild(area);
@@ -100,7 +101,7 @@ async function sqlPane(host) {
   try {
     (await api("/api/sql_schema")).forEach((t) => {
       const b = el("button", "", "schema-table"); b.appendChild(el("b", t.table)); b.appendChild(el("span", t.columns.map((c) => c.name).join(", ")));
-      b.onclick = () => { area.value = `SELECT * FROM ${t.table} LIMIT 20`; run(); }; schema.appendChild(b);
+      b.onclick = () => { area.value = `SELECT ${t.columns.map((c) => c.name).join(", ")} FROM ${t.table} LIMIT 20`; run(); }; schema.appendChild(b);
     });
   } catch (e) { /* the table list is optional */ }
   const chips = el("div"); chips.style.marginTop = "8px";
@@ -145,10 +146,10 @@ export async function manage(box, arg) {
   }
 
   // ---- left: find a basket
-  const find = panel("Find a basket", "Search by basket number, member or item.");
+  const find = panel("Find a basket", editable ? "Search by basket number, member or item." : "Search by basket number or item.");
   const num = textInput("number", "", "100%"), member = textInput("number", "", "100%"), item = itemInput("", "contains item");
   num.placeholder = "basket number"; member.placeholder = "member number"; item.style.width = "100%";
-  const fr = el("div", "", "stack"); fr.style.gap = "10px"; [num, member, item].forEach((c) => fr.appendChild(c));
+  const fr = el("div", "", "stack"); fr.style.gap = "10px"; [num, member, item].forEach((c) => { if (c !== member || editable) fr.appendChild(c); });   // read-only mode: no member search
   const findBtn = button("Find", "primary", "search"), newBtn = button("New basket", "", "plus"); newBtn.disabled = !editable;
   const btnRow = el("div", "", "row"); btnRow.style.margin = "12px 0 0"; btnRow.appendChild(findBtn); btnRow.appendChild(newBtn);
   find.appendChild(fr); find.appendChild(btnRow); left.appendChild(find);
