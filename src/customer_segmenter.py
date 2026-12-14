@@ -30,8 +30,10 @@ from datetime import date
 
 import numpy as np
 
+from src.errors import BasketAtlasError
 
-class SegmentError(Exception):
+
+class SegmentError(BasketAtlasError):
     """Raised when members cannot be segmented (too little data, bad k)."""
 
 

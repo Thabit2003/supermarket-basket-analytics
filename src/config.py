@@ -16,8 +16,10 @@ we stop with a clear message instead of failing later in a confusing way.
 import json
 import os
 
+from src.errors import BasketAtlasError
 
-class ConfigError(Exception):
+
+class ConfigError(BasketAtlasError):
     """Raised when the settings file cannot be read or has a bad value."""
     pass
 

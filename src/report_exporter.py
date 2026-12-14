@@ -15,8 +15,10 @@ from datetime import datetime
 
 import pandas as pd
 
+from src.errors import BasketAtlasError
 
-class ExportError(Exception):
+
+class ExportError(BasketAtlasError):
     """Raised when a file cannot be exported."""
     pass
 

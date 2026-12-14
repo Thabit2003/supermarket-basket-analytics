@@ -18,8 +18,10 @@ from datetime import date, datetime
 
 import pandas as pd
 
+from src.errors import BasketAtlasError
 
-class AnalyticsError(Exception):
+
+class AnalyticsError(BasketAtlasError):
     """Raised when an analysis cannot be run (bad input or database error)."""
     pass
 

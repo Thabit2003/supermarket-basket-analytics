@@ -16,8 +16,10 @@ This class holds the graph and answers questions about it. The algorithms that s
 graph_algorithms.py.
 """
 
+from src.errors import BasketAtlasError
 
-class GraphError(Exception):
+
+class GraphError(BasketAtlasError):
     """Raised when a graph request is not valid (for example an unknown item)."""
     pass
 

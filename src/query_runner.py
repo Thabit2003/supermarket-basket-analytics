@@ -25,8 +25,10 @@ import time
 
 import pandas as pd
 
+from src.errors import BasketAtlasError
 
-class QueryError(Exception):
+
+class QueryError(BasketAtlasError):
     """Raised when a query is refused or fails."""
     pass
 

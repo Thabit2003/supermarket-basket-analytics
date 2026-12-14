@@ -13,8 +13,10 @@ The original file in data/raw is never changed; the cleaned data goes to data/pr
 import csv
 from datetime import datetime
 
+from src.errors import BasketAtlasError
 
-class DataCleanError(Exception):
+
+class DataCleanError(BasketAtlasError):
     """Raised when the data cannot be cleaned or the result cannot be saved."""
     pass
 

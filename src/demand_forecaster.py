@@ -28,8 +28,10 @@ A forecast is an estimate, not a plan.
 
 import numpy as np
 
+from src.errors import BasketAtlasError
 
-class ForecastError(Exception):
+
+class ForecastError(BasketAtlasError):
     """Raised when a forecast cannot be made (too little data, bad setting)."""
 
 

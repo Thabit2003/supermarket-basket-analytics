@@ -27,10 +27,12 @@ from datetime import date, datetime
 import numpy as np
 import pandas as pd
 
+from src.errors import BasketAtlasError
+
 PSEUDONYM_LENGTH = 12        # hex characters kept: 48 bits, so a clash among thousands of members is very unlikely
 
 
-class DatasetError(Exception):
+class DatasetError(BasketAtlasError):
     """Raised when the dataset files cannot be made."""
     pass
 

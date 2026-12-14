@@ -25,10 +25,11 @@ from src.basket_analytics import BasketAnalytics
 from src.basket_repository import BasketRepository
 from src.category_mapper import CategoryMapper
 from src.config import AppConfig, ConfigError
-from src.data_cleaner import DataCleaner, DataCleanError
-from src.data_loader import DataLoader, DataLoadError
+from src.data_cleaner import DataCleaner
+from src.data_loader import DataLoader
 from src.database_manager import DatabaseManager, DatabaseError
 from src.dataset_exporter import DatasetExporter
+from src.errors import BasketAtlasError
 from src.query_runner import QueryRunner
 from src.report_exporter import ReportExporter
 from src.item_graph import ItemGraph
@@ -44,7 +45,7 @@ def build_database(config, database):
     """Run the whole pipeline: CSV -> clean -> cleaned CSV -> database.
 
     Returns a list of text lines describing what happened, for printing.
-    Raises DataLoadError, DataCleanError or DatabaseError if a step fails.
+    Raises a BasketAtlasError (DataLoadError, DataCleanError or DatabaseError) if a step fails.
     """
     lines = []
 
@@ -119,7 +120,7 @@ def main():
                 print("  " + line)
         elif "--rebuild" in sys.argv:
             print("Nothing was changed.")
-    except (DataLoadError, DataCleanError, DatabaseError) as error:
+    except BasketAtlasError as error:   # every expected failure: bad CSV, bad data, database problem
         print(f"Error: {error}")
         database.close()
         return 1

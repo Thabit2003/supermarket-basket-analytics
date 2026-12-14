@@ -28,9 +28,10 @@ import random
 
 from src.graph_algorithms import _Ranked, top_k
 from src.item_graph import ItemGraph
+from src.errors import BasketAtlasError
 
 
-class EvaluationError(Exception):
+class EvaluationError(BasketAtlasError):
     """Raised when the test cannot be run (for example, too few baskets)."""
 
 

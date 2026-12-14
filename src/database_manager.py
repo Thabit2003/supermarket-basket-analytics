@@ -11,8 +11,10 @@ nothing needs installing.
 
 import sqlite3
 
+from src.errors import BasketAtlasError
 
-class DatabaseError(Exception):
+
+class DatabaseError(BasketAtlasError):
     """Raised when something goes wrong with the database."""
     pass
 

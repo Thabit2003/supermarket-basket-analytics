@@ -26,8 +26,10 @@ the result should say so.
 from datetime import date, timedelta
 from statistics import median
 
+from src.errors import BasketAtlasError
 
-class ChurnError(Exception):
+
+class ChurnError(BasketAtlasError):
     """Raised when the monitor cannot answer (bad date, bad setting)."""
 
 

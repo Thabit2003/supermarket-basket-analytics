@@ -13,8 +13,10 @@ placeholder, never joined into the SQL text, so SQLite treats it as data and it 
 import sqlite3
 from datetime import date, datetime
 
+from src.errors import BasketAtlasError
 
-class RepositoryError(Exception):
+
+class RepositoryError(BasketAtlasError):
     """Raised when a request cannot be carried out (bad input or database error)."""
     pass
 

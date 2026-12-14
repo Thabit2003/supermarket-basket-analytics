@@ -9,8 +9,10 @@ touches the code that reads the file.
 
 import csv
 
+from src.errors import BasketAtlasError
 
-class DataLoadError(Exception):
+
+class DataLoadError(BasketAtlasError):
     """Raised when the dataset cannot be loaded, so callers can catch loading problems in one place."""
     pass
 
