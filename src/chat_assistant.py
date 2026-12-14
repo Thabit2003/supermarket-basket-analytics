@@ -523,7 +523,7 @@ class ChatAssistant:
         name = items[0]
         n = self._number(text) if re.search(r"\b\d\b", text) and "top" in text else 5
         algorithms = GraphAlgorithms(self.graph_getter())
-        by = "together" if any(w in text for w in ("often", "most", "frequent", "commonly")) else "lift"
+        by = "together" if any(w in text for w in ("often", "most", "frequent", "commonly")) else "confidence"
         direct = algorithms.recommend(name, n, by, 10)
         if not direct:
             return self._reply(f"No item has been bought with {name} often enough (at least 10 baskets) "
@@ -531,7 +531,8 @@ class ChatAssistant:
                                source="GraphAlgorithms.recommend()")
         rows = [[p["item"], p["together"], f"{p['confidence'] * 100:.1f}%", round(p["lift"], 2)] for p in direct]
         top = direct[0]
-        order = "bought with it most often" if by == "together" else "most strongly linked to it (highest lift)"
+        order = ("bought with it most often" if by == "together"
+                 else "most likely to be in a basket with it (highest share of its baskets)")
         answer = (f"The item {order} is {top['item']}: together in {top['together']} baskets, and "
                   f"{top['confidence'] * 100:.1f}% of {name} baskets also contain it. Its lift is "
                   f"{top['lift']:.2f}, meaning they are bought together {self._lift_words(top['lift'])}.")

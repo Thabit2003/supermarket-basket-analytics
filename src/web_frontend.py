@@ -375,7 +375,7 @@ class WebFrontend:
     def api_recommend(self, params):
         item = params.get("item", "").strip().lower()
         k = self._whole_number(params, "k", 5, 1, 50)
-        by = params.get("by", "lift")
+        by = params.get("by", "confidence")
         minimum = self._whole_number(params, "min_together", 10, 1, 100000)
         graph, ranged = self._graph_for(params)
         self._bought_in_range(graph, item, ranged)

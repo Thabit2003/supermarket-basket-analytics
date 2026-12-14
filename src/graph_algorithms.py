@@ -120,10 +120,14 @@ class GraphAlgorithms:
             candidates.append(_Ranked((degree, record["baskets"]), (item,), record))
         return [entry.payload for entry in top_k(candidates, k)]
 
-    def recommend(self, item, k=5, by="lift", min_together=10):
+    def recommend(self, item, k=5, by="confidence", min_together=10):
         """'Customers who bought this also bought ...': the item's direct partners, best k.
 
         Only the item's own partners are looked at, not every pair in the graph.
+
+        The default is confidence (the share of this item's baskets that also hold the partner)
+        because the hold-out test (RecommenderEvaluator) found it suggests the hidden item far more
+        often than lift does. Lift is still available for spotting unusually strong links.
         """
         self._check_k(k)
         if by not in ("together", "lift", "confidence"):

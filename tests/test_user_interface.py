@@ -344,8 +344,13 @@ class TestRelationships(InterfaceTestCase):
         script = self.play(["7", "1", "2", "", "1", "n", "0", "0"])
         self.assertIn("butter", script.text)
 
-    def test_recommendations(self):
+    def test_recommendations_are_ranked_by_confidence_unless_another_choice_is_made(self):
         script = self.play(["7", "2", "tea", "", "", "1", "n", "0", "0"])
+        self.assertIn("Customers who bought 'tea' also bought (most likely partners first)", script.text)
+        self.assertIn("coffee", script.text)
+
+    def test_recommendations_ranked_by_lift(self):
+        script = self.play(["7", "2", "tea", "3", "", "1", "n", "0", "0"])
         self.assertIn("Customers who bought 'tea' also bought (strongest links first)", script.text)
         self.assertIn("coffee", script.text)
 

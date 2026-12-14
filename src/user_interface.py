@@ -509,13 +509,15 @@ class UserInterface:
     def recommend(self):
         algorithms = self._get_algorithms()
         item = self._ask("Item (for example yogurt): ").lower()
-        self.write("Rank the partners by:  1 = strongest link (lift)   2 = most often bought together")
-        by = "together" if self._ask("Choose 1 or 2 [1]: ") == "2" else "lift"
+        self.write("Rank the partners by:  1 = most likely to be bought with it (confidence)")
+        self.write("                       2 = most often bought together   3 = strongest link (lift)")
+        by = {"2": "together", "3": "lift"}.get(self._ask("Choose 1, 2 or 3 [1]: "), "confidence")
         n = self._ask_top_n()
         minimum = self._ask_int(f"Smallest number of shared baskets [{self.config.get('min_together') // 2}]: ",
                                 default=self.config.get("min_together") // 2)
         rows = algorithms.recommend(item, k=n, by=by, min_together=minimum)
-        order = "strongest links first" if by == "lift" else "most common partners first"
+        order = {"confidence": "most likely partners first", "lift": "strongest links first",
+                 "together": "most common partners first"}[by]
         self.write(f"Customers who bought '{item}' also bought ({order}):")
         self._show_table(self._rows_to_table(rows), "recommend_" + item,
                          "Popular items are common partners of everything. Lift shows which "

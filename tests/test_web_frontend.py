@@ -116,6 +116,11 @@ class TestData(FrontendTestCase):
         self.assertEqual(status, 200)
         self.assertEqual(data["direct"][0]["item"], "coffee")   # default min_together is 10; 20 baskets
 
+    def test_recommend_ranks_by_confidence_unless_told_otherwise(self):
+        _, default = self.get_json("/api/recommend?item=tea&min_together=1")
+        _, confidence = self.get_json("/api/recommend?item=tea&min_together=1&by=confidence")
+        self.assertEqual(default["direct"], confidence["direct"])
+
     def test_an_item_can_be_looked_at_for_a_date_range(self):
         _, whole = self.get_json("/api/item?name=tea")
         _, january = self.get_json("/api/item?name=tea&start=2015-01-01&end=2015-01-10")

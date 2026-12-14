@@ -133,6 +133,13 @@ class TestRecommendations(unittest.TestCase):
         self.assertEqual([r["item"] for r in rows], ["butter", "coffee", "whole milk"])
         self.assertEqual([round(r["lift"], 2) for r in rows], [1.5, 1.0, 0.75])
 
+    def test_recommend_defaults_to_confidence_not_lift(self):
+        default = self.alg.recommend("tea", k=5, min_together=1)
+        self.assertEqual(default, self.alg.recommend("tea", k=5, by="confidence", min_together=1))
+        self.assertEqual([r["item"] for r in default][0], "coffee")    # the share of tea baskets: 50%
+        self.assertNotEqual([r["item"] for r in default],
+                            [r["item"] for r in self.alg.recommend("tea", k=5, by="lift", min_together=1)])
+
     def test_recommend_by_count(self):
         rows = self.alg.recommend("tea", k=5, by="together", min_together=1)
         self.assertEqual(rows[0]["item"], "coffee")
