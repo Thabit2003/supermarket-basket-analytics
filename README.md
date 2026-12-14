@@ -12,13 +12,14 @@ version ("Basket Atlas"), both working on the same SQLite database.
 
 | Area | What you can do |
 |------|-----------------|
-| Data | Load the CSV, clean it (names, duplicates, dates), rebuild the database at any time |
+| Data | Load the CSV, clean it (names, duplicates, dates), rebuild the database at any time. A rebuild asks first and is all or nothing: if it fails, the old database is kept |
 | Database | Five linked SQLite tables; search baskets by member, item, date range or size; add, change and delete baskets |
 | Analytics | Top and least bought items, categories, members, monthly and daily activity, basket sizes, repeat customers |
 | Graph | Items bought together as a graph: top pairs and recommendations (heap), "two steps away" items (breadth-first search), and a hold-out test that checks whether the suggestions beat a plain most-popular list |
 | SQL | A read-only SQL console with the table list and ready-made example queries |
 | Charts | Seven report-quality charts drawn with matplotlib, saved as PNG files |
-| Extras | Export to CSV, activity log, settings file, input checking, 518 unit tests, ask-the-data chat assistant, demand forecast (time series and linear regression), customer segments and churn alerts |
+| AI-ready data | Writes a 0/1 basket-by-item matrix, a feature table for each member and a data dictionary as CSV files for machine learning. Member numbers become pseudonyms unless you choose to keep them |
+| Extras | Export to CSV, activity log, settings file, input checking, 567 unit tests, ask-the-data chat assistant, demand forecast (time series and linear regression), customer segments and churn alerts |
 
 ## Install
 
@@ -35,7 +36,7 @@ From the project folder (on Windows `py` works in place of `python`):
 | Command | What happens |
 |---------|--------------|
 | `python main.py` | Starts the terminal menu. The first run builds the database from the CSV. |
-| `python main.py --rebuild` | Rebuilds the database from the CSV file, then starts the menu |
+| `python main.py --rebuild` | Rebuilds the database from the CSV file, then starts the menu. It asks first, because it replaces every change made since the last build (`--yes` skips the question) |
 | `python main.py --web` | Starts the browser version in **admin mode** (can add, change and delete baskets). Open http://127.0.0.1:8000 |
 | `python main.py --web --read-only` | The browser version in **read-only mode**: it can look at everything and change nothing, and member numbers are masked (see Privacy) |
 
@@ -46,7 +47,7 @@ Press Ctrl+C in the terminal to stop the web server.
 Choose a number and press Enter. `0` goes back. The main menu has: dataset overview, item
 popularity, members and activity over time, basket sizes and repeat purchases, search and filter
 baskets, add / change / delete a basket, item relationships (pairs, recommendations, hidden links,
-most connected items, a test of the suggestions), an SQL query, charts, refresh data and the recent activity log.
+most connected items, a test of the suggestions), an SQL query, charts, export data for machine learning, refresh data and the recent activity log.
 
 ### The browser version
 
@@ -87,7 +88,7 @@ supermarket-basket-analytics/
 ├── web/                 The browser front end (HTML, CSS, JavaScript)
 ├── sql/                 The database design (schema.sql) and the SQL examples (see below)
 ├── benchmarks/          Timing tests for the heap, graph storage and indexes
-├── analysis/            Test of whether the item links are stronger than chance
+├── analysis/            Test of whether the item links are stronger than chance, and a check that the tests catch planted bugs
 ├── data/
 │   ├── raw/             The original dataset (never edited)
 │   └── processed/       The cleaned CSV and the database the program builds
@@ -116,6 +117,7 @@ supermarket-basket-analytics/
 | `chat_assistant.py` | ChatAssistant | Answers plain-English questions from the database |
 | `visualisation_service.py` | VisualisationService | Draws the report charts |
 | `report_exporter.py` | ReportExporter | Saves tables as CSV |
+| `dataset_exporter.py` | DatasetExporter | Writes the basket matrix, member features and data dictionary for machine learning |
 | `activity_logger.py` | ActivityLogger | Writes a timestamped line for every action |
 | `config.py` | AppConfig | Reads `config.json` |
 | `user_interface.py` | UserInterface | The terminal menu |
@@ -170,6 +172,17 @@ python benchmarks/run_benchmarks.py > benchmarks/results.md
 shuffle test and a significance test for every pair. Results: `analysis/pair_significance_results.md`.
 To rerun it (about two minutes): `python analysis/pair_significance.py`.
 
+### Do the tests catch bugs?
+
+High coverage only shows that code ran, not that its results were checked.
+`analysis/mutation_check.py` plants one deliberate bug at a time in a temporary copy of the project
+(38 bugs across 17 source files, for example a date filter that drops the first day, a missing security
+token check, or read-only mode showing a full member number), runs the whole test suite, and
+reports whether any test failed. The real project is never changed. It does not use mutmut, which
+needs Unix. Result: all 38 were caught (37 by failing tests; one, the 2-second query limit, by the
+tests running for ever and being stopped after two minutes). Earlier runs missed 5, which showed
+tests that were missing; they were added. To rerun it (about ten minutes): `python analysis/mutation_check.py`.
+
 ## The dataset
 
 `data/raw/Supermarket_dataset_PAI.csv`: 38,765 rows, one row per item bought.
@@ -190,7 +203,7 @@ The categories are our own grouping, because the dataset has none.
 python -m unittest discover -s tests
 ```
 
-518 tests, all passing. To see how much code they run (about 96%):
+567 tests, all passing. To see how much code they run (about 96%):
 
 ```
 pip install coverage
