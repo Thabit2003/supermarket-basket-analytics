@@ -28,6 +28,7 @@ from src.config import AppConfig, ConfigError
 from src.data_cleaner import DataCleaner, DataCleanError
 from src.data_loader import DataLoader, DataLoadError
 from src.database_manager import DatabaseManager, DatabaseError
+from src.dataset_exporter import DatasetExporter
 from src.query_runner import QueryRunner
 from src.report_exporter import ReportExporter
 from src.item_graph import ItemGraph
@@ -154,6 +155,7 @@ def main():
         config=config,
         refresh_function=lambda: build_database(config, database),
         visualiser=visualiser,
+        dataset_exporter=DatasetExporter(repository, CategoryMapper(), config.get("export_folder")),
     )
     try:
         interface.run()

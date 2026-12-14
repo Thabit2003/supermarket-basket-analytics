@@ -28,6 +28,7 @@ from src.basket_repository import BasketRepository
 from src.category_mapper import CategoryMapper
 from src.config import AppConfig
 from src.database_manager import DatabaseManager
+from src.dataset_exporter import DatasetExporter
 from src.query_runner import QueryRunner
 from src.report_exporter import ReportExporter
 from src.user_interface import UserInterface
@@ -98,7 +99,7 @@ class InterfaceTestCase(unittest.TestCase):
         self.refreshed += 1
         return ["(pretend the database was rebuilt)"]
 
-    def play(self, answers, visualiser=None):
+    def play(self, answers, visualiser=None, dataset_exporter=None):
         """Run the menu with these answers. Returns the Script (for its output)."""
         script = Script(answers)
         UserInterface(
@@ -112,6 +113,7 @@ class InterfaceTestCase(unittest.TestCase):
             input_function=script.read,
             output_function=script.write,
             visualiser=visualiser,
+            dataset_exporter=dataset_exporter,
         ).run()
         self.last_script = script
         return script
@@ -403,6 +405,43 @@ class TestSql(InterfaceTestCase):
     def test_sql_is_logged(self):
         self.play(["8", "SELECT 1", "n", "0"])
         self.assertIn("SQL | SELECT 1", self.log_text())
+
+
+class TestDatasetExport(InterfaceTestCase):
+    """Menu option 9 (without charts) writes the three machine-learning files."""
+
+    def exporter(self, folder=None):
+        return DatasetExporter(self.repo, CategoryMapper(), folder or os.path.join(self.folder.name, "ml"))
+
+    def test_the_option_is_missing_when_no_exporter_is_given(self):
+        script = self.play(["0"])
+        self.assertNotIn("Export data for machine learning", script.text)
+
+    def test_the_default_answer_writes_pseudonymised_files(self):
+        script = self.play(["9", "n", "0"], dataset_exporter=self.exporter())
+        self.assertIn("Export data for machine learning", script.text)
+        saved = [line for line in script.lines if line.startswith("Saved ")]
+        self.assertEqual(len(saved), 3)
+        for line in saved:
+            self.assertTrue(os.path.exists(line[len("Saved "):]), line)
+        features = [l for l in saved if "member_features" in l][0][len("Saved "):]
+        with open(features, encoding="utf-8") as file:
+            self.assertIn("m_", file.read())
+        self.assertIn("EXPORT_DATASET", self.log_text())
+        self.assertIn("pseudonymised", self.log_text())
+        self.assertNotIn("These files contain real member numbers", script.text)
+
+    def test_keeping_member_numbers_warns_and_is_logged(self):
+        script = self.play(["9", "y", "0"], dataset_exporter=self.exporter())
+        self.assertIn("These files contain real member numbers", script.text)
+        self.assertIn("(real member numbers)", self.log_text())
+
+    def test_an_error_is_shown_not_raised(self):
+        blocker = os.path.join(self.folder.name, "a_file")
+        with open(blocker, "w") as file:
+            file.write("x")
+        script = self.play(["9", "n", "0"], dataset_exporter=self.exporter(blocker))
+        self.assertIn("Error: Could not write the dataset files", script.text)
 
 
 class TestRefreshAndLog(InterfaceTestCase):

@@ -20,6 +20,7 @@ import pandas as pd
 from src.basket_analytics import AnalyticsError
 from src.basket_repository import RepositoryError
 from src.database_manager import DatabaseError
+from src.dataset_exporter import DatasetError
 from src.graph_algorithms import GraphAlgorithms
 from src.item_graph import GraphError, ItemGraph
 from src.query_runner import QueryError
@@ -28,7 +29,7 @@ from src.report_exporter import ExportError
 
 # Every kind of error the menu knows how to report politely.
 KNOWN_ERRORS = (RepositoryError, AnalyticsError, GraphError, DatabaseError,
-                QueryError, ExportError, EvaluationError)
+                QueryError, ExportError, EvaluationError, DatasetError)
 
 
 class UserInterface:
@@ -36,7 +37,7 @@ class UserInterface:
 
     def __init__(self, repository, analytics, query_runner, exporter, logger,
                  config, refresh_function, input_function=input,
-                 output_function=print, visualiser=None):
+                 output_function=print, visualiser=None, dataset_exporter=None):
         self.repository = repository
         self.analytics = analytics
         self.query_runner = query_runner
@@ -45,6 +46,7 @@ class UserInterface:
         self.config = config
         self.refresh_function = refresh_function   # rebuilds the database from the CSV
         self.visualiser = visualiser               # draws the charts (optional)
+        self.dataset_exporter = dataset_exporter   # writes the machine-learning files (optional)
         self.read = input_function
         self.write = output_function
         self._graph = None   # the item graph is built the first time it is needed
@@ -186,6 +188,9 @@ class UserInterface:
         ]
         if self.visualiser is not None:
             options.insert(8, ("Charts", self.chart_menu))
+        if self.dataset_exporter is not None:
+            refresh_at = next(i for i, (label, _) in enumerate(options) if label.startswith("Refresh data"))
+            options.insert(refresh_at, ("Export data for machine learning", self.export_dataset))
 
         try:
             self._run_menu("MAIN MENU", options, zero_label="Exit", log_choices=True)
@@ -604,6 +609,21 @@ class UserInterface:
         path = getattr(self.visualiser, method_name)()
         self.write(f"Chart saved to {path}")
         self.logger.log("CHART", path)
+
+    # ==================================================================
+    # Data for machine learning
+    # ==================================================================
+    def export_dataset(self):
+        self.write("This writes three CSV files for machine learning: a basket-by-item matrix of 0s and 1s,")
+        self.write("a table of features for each member, and a data dictionary that describes every column.")
+        self.write("Member numbers are personal data, so by default they are replaced by pseudonyms that cannot be reversed.")
+        keep = self._confirm("Keep the real member numbers instead?")
+        paths = self.dataset_exporter.export_all(keep_member_numbers=keep)
+        for name in ("basket_matrix", "member_features", "data_dictionary"):
+            self.write(f"Saved {paths[name]}")
+        if keep:
+            self.write("These files contain real member numbers. Do not share them outside the people who need them.")
+        self.logger.log("EXPORT_DATASET", paths["folder"] + (" (real member numbers)" if keep else " (pseudonymised)"))
 
     # ==================================================================
     # Refresh and log
