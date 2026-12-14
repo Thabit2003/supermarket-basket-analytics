@@ -18,7 +18,7 @@ version ("Basket Atlas"), both working on the same SQLite database.
 | Graph | Items bought together as a graph: top pairs and recommendations (heap), "two steps away" items (breadth-first search), and a hold-out test that checks whether the suggestions beat a plain most-popular list |
 | SQL | A read-only SQL console with the table list and ready-made example queries |
 | Charts | Seven report-quality charts drawn with matplotlib, saved as PNG files |
-| Extras | Export to CSV, activity log, settings file, input checking, 490 unit tests, ask-the-data chat assistant, demand forecast (time series and linear regression), customer segments and churn alerts |
+| Extras | Export to CSV, activity log, settings file, input checking, 517 unit tests, ask-the-data chat assistant, demand forecast (time series and linear regression), customer segments and churn alerts |
 
 ## Install
 
@@ -37,7 +37,7 @@ From the project folder (on Windows `py` works in place of `python`):
 | `python main.py` | Starts the terminal menu. The first run builds the database from the CSV. |
 | `python main.py --rebuild` | Rebuilds the database from the CSV file, then starts the menu |
 | `python main.py --web` | Starts the browser version in **admin mode** (can add, change and delete baskets). Open http://127.0.0.1:8000 |
-| `python main.py --web --read-only` | The browser version in **read-only mode**: it can look at everything and change nothing |
+| `python main.py --web --read-only` | The browser version in **read-only mode**: it can look at everything and change nothing, and member numbers are masked (see Privacy) |
 
 Press Ctrl+C in the terminal to stop the web server.
 
@@ -67,6 +67,14 @@ Press Ctrl+K to jump to any page, an item or a basket number.
 token and a matching origin, edits are blocked in read-only mode, and the SQL tab accepts one
 `SELECT` only, on a read-only connection, with at most 200 rows and a 2-second limit. There is no login: the mode is
 chosen by how you start the program.
+
+**Privacy:** a member number is a customer ID, so it counts as personal data even without a name. In admin mode the
+numbers are shown in full, because editing a basket needs them. In read-only mode every number leaves the server as
+`***808` (only the last three digits), in the tables, baskets, chat answers, charts, CSV download and activity log. The
+member filter and the single-member lookup are switched off, and the SQL tab refuses any query that reads the
+`member_id` column, however it is written. The analysis still uses the real numbers, so no result changes. This is a
+display control, not access control: whoever starts the program chooses the mode. A shared deployment would tie the
+mode to a signed-in person's role, and would also pseudonymise the IDs when the data is loaded.
 
 ## Project layout
 
@@ -98,6 +106,7 @@ supermarket-basket-analytics/
 | `basket_repository.py` | BasketRepository | Searches baskets and adds, changes and deletes them (all checked) |
 | `basket_analytics.py` | BasketAnalytics | Read-only questions about the data, answered as tables |
 | `query_runner.py` | QueryRunner | Runs a user's SELECT query safely and lists the tables |
+| `member_masker.py` | MemberMasker | Shows only the last three digits of a member number in read-only mode |
 | `item_graph.py` | ItemGraph | The graph of items bought together |
 | `graph_algorithms.py` | GraphAlgorithms | Heap ranking and breadth-first search on the graph |
 | `recommender_evaluator.py` | RecommenderEvaluator | Hold-out test of the suggestions against random and most-popular baselines |
@@ -181,7 +190,7 @@ The categories are our own grouping, because the dataset has none.
 python -m unittest discover -s tests
 ```
 
-490 tests, all passing. To see how much code they run (about 96%):
+517 tests, all passing. To see how much code they run (about 96%):
 
 ```
 pip install coverage

@@ -30,6 +30,7 @@ from src.database_manager import DatabaseManager, DatabaseError
 from src.query_runner import QueryRunner
 from src.report_exporter import ReportExporter
 from src.item_graph import ItemGraph
+from src.member_masker import MemberMasker
 from src.user_interface import UserInterface
 from src.web_frontend import WebFrontend
 from src.visualisation_service import VisualisationService
@@ -105,15 +106,16 @@ def main():
     def graph_provider():
         return ItemGraph.from_baskets([b["items"] for b in repository.search_baskets()])
 
-    visualiser = VisualisationService(analytics, config.get("chart_folder"))
+    read_only = "--web" in sys.argv and "--read-only" in sys.argv
+    masker = MemberMasker(hidden=read_only)       # read-only mode shows only the last 3 digits of a member number
+    visualiser = VisualisationService(analytics, config.get("chart_folder"), masker)
     if "--web" in sys.argv:
         try:
-            read_only = "--read-only" in sys.argv
-            print("Read-only mode: the page cannot change any data." if read_only
+            print("Read-only mode: the page cannot change any data, and member numbers are masked." if read_only
                   else "The page can add, change and delete baskets. Use --read-only to stop that.")
-            WebFrontend(analytics, repository, QueryRunner(database), visualiser, graph_provider,
+            WebFrontend(analytics, repository, QueryRunner(database, hide_members=read_only), visualiser, graph_provider,
                         logger=ActivityLogger(config.get("log_file")),
-                        editable=not read_only).serve()
+                        editable=not read_only, masker=masker).serve()
         except OSError as error:   # most often: the port is already in use
             print(f"Could not start the web server: {error}")
             return 1

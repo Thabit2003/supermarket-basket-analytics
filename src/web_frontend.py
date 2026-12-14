@@ -53,6 +53,7 @@ from src.customer_segmenter import CustomerSegmenter, SegmentError
 from src.demand_forecaster import DemandForecaster, ForecastError
 from src.graph_algorithms import GraphAlgorithms
 from src.item_graph import GraphError, ItemGraph
+from src.member_masker import MemberMasker
 from src.query_runner import QueryError, QueryRunner
 from src.recommender_evaluator import EvaluationError, RecommenderEvaluator
 
@@ -84,7 +85,7 @@ class WebFrontend:
     """Turns web addresses into calls on the analytics classes."""
 
     def __init__(self, analytics, repository, query_runner, visualiser, graph_provider,
-                 logger=None, editable=True):
+                 logger=None, editable=True, masker=None):
         self.analytics = analytics
         self.repository = repository
         self.query_runner = query_runner
@@ -92,11 +93,13 @@ class WebFrontend:
         self.graph_provider = graph_provider
         self.logger = logger         # optional ActivityLogger: every change is written to the log
         self.editable = editable     # False = read-only mode: every write is refused
+        # In read-only mode member numbers leave the server masked ("***808"). Admin mode shows them in full.
+        self.masker = masker or MemberMasker(hidden=not editable)
         self.token = secrets.token_hex(16)   # the secret a page needs to prove it came from us
         self._graph = None           # built the first time it is needed, then reused
         self._range_graphs = {}      # graphs for a chosen date range, built on first use: (start, end) -> graph
         self._suggestion_tests = {}  # hold-out test results (it takes a few seconds): (start, end) -> result
-        self.assistant = ChatAssistant(analytics, repository, self._get_graph)
+        self.assistant = ChatAssistant(analytics, repository, self._get_graph, self.masker)
         self.forecaster = DemandForecaster(repository)
         self.segmenter = CustomerSegmenter(repository)
         self.churn = ChurnMonitor(repository)
@@ -183,7 +186,7 @@ class WebFrontend:
     def _run(self, method, argument):
         """Call an answer and turn the usual problems into clear JSON errors."""
         try:
-            return self._json(200, method(argument))
+            return self._json(200, self.masker.hide_in(method(argument)))
         except (AnalyticsError, GraphError, QueryError, RepositoryError, ForecastError,
                 SegmentError, ChurnError, EvaluationError, ValueError) as error:
             return self._json(400, {"error": str(error)})
@@ -396,6 +399,8 @@ class WebFrontend:
 
     def api_search(self, params):
         member = params.get("member")
+        if member and self.masker.hidden:
+            raise ValueError("Searching by member number is switched off in read-only mode.")
         rows = self.repository.search_baskets(
             member_id=int(member) if member else None,
             item_name=params.get("item") or None,
@@ -411,7 +416,7 @@ class WebFrontend:
                 "cut_short": cut_short, "max_rows": QueryRunner.MAX_ROWS}
 
     def api_sql_examples(self, params):
-        return [{"title": title, "sql": sql} for title, sql in QueryRunner.EXAMPLES.values()]
+        return [{"title": title, "sql": sql} for title, sql in self.query_runner.examples()]
 
     def api_sql_schema(self, params):
         """The tables and columns, so someone who knows SQL can write a query without our code."""
@@ -472,7 +477,8 @@ class WebFrontend:
 
     def api_session(self, params):
         """Tells the page whether it may edit, and gives it the secret token for writing."""
-        return {"editable": self.editable, "token": self.token if self.editable else ""}
+        return {"editable": self.editable, "token": self.token if self.editable else "",
+                "members_hidden": self.masker.hidden}
 
     def api_basket(self, params):
         transaction_id = self._whole_number(params, "id", None, 1, 10**9)
@@ -528,6 +534,8 @@ class WebFrontend:
         return result
 
     def api_segment_member(self, params):
+        if self.masker.hidden:
+            raise ValueError("Looking up one member is switched off in read-only mode.")
         return self.segmenter.segment_of(self._whole_number(params, "member", 0, 1, 10**9),
                                          self._whole_number(params, "k", 4, 2, 8))
 
@@ -546,7 +554,8 @@ class WebFrontend:
 
     def api_log(self, params):
         count = self._whole_number(params, "n", 15, 1, 200)
-        return self.logger.read_last(count) if self.logger else []
+        lines = self.logger.read_last(count) if self.logger else []
+        return [self.masker.hide_in_text(line) for line in lines]
 
     # ------------------------------------------------------------------
     # Writes (all go through BasketRepository, which validates everything again)
