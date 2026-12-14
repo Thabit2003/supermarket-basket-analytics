@@ -156,7 +156,7 @@ document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.
   content.appendChild(skeleton(200, 2));
   try { state.session = await api("/api/session"); } catch (e) { state.session = { editable: false, token: "" }; }
   const admin = state.session.editable;                    // admin mode can edit; read-only mode can only look
-  modeLine.textContent = admin ? "Admin mode: can edit baskets" : "Read-only mode"; modeLine.classList.add(admin ? "ok" : "warn");
+  modeLine.textContent = admin ? "Admin mode: can edit baskets" : "Read-only mode: member numbers masked"; modeLine.classList.add(admin ? "ok" : "warn");
   if (!admin) { folders.get("Admin").style.display = "none"; railButtons.get("Admin").style.display = "none"; }
   api("/api/items").then((names) => { state.names = names; }).catch(() => {});
   const wanted = location.hash.slice(1);

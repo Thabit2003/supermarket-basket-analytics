@@ -32,6 +32,8 @@ import matplotlib.pyplot as plt                                  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm  # noqa: E402
 import numpy as np                                               # noqa: E402
 
+from src.member_masker import MemberMasker                       # noqa: E402
+
 # Colours (hex). One blue for single series; blue and red for "above / below
 # chance"; greys for text, grid lines and the axis line.
 BLUE = "#257de0"
@@ -74,9 +76,10 @@ class VisualisationService:
         ("Which categories go together (lift)", "chart_category_lift"),
     ]
 
-    def __init__(self, analytics, folder):
+    def __init__(self, analytics, folder, masker=None):
         self.analytics = analytics
         self.folder = folder
+        self.masker = masker or MemberMasker()     # in read-only mode the member labels are masked
 
     # ==================================================================
     # Shared drawing helpers
@@ -280,7 +283,7 @@ class VisualisationService:
     @_needs_data("05_top_members.png")
     def chart_top_members(self):
         table = self.analytics.top_members(10)
-        labels = [f"member {m}" for m in table["member"]]
+        labels = [f"member {self.masker.show(int(m))}" for m in table["member"]]
         values = [int(v) for v in table["baskets"]]
         title = f"The most active members made {values[0]} shopping trips"
         return self._ranked_bars(

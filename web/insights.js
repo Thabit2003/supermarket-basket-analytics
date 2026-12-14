@@ -197,7 +197,7 @@ export async function customers(box) {
   }
   drawSegments();
 
-  // ---- find one member
+  // ---- find one member (not in read-only mode: looking up one person is for admins)
   const find = reveal(panel("Which segment is a member in?", "Type a member number."), 3); find.style.marginTop = "18px";
   const row = el("div", "", "row"), input = el("input"), go = button("Look up", "", "search"), found = el("div");
   input.type = "text"; input.placeholder = "e.g. 1808"; row.appendChild(input); row.appendChild(go); find.appendChild(row); found.style.marginTop = "12px"; find.appendChild(found); box.appendChild(find);
@@ -209,6 +209,7 @@ export async function customers(box) {
     } catch (e) { showError(found, e); }
   }
   go.onclick = lookup; input.addEventListener("keydown", (e) => { if (e.key === "Enter") lookup(); });
+  if (!state.session.editable) find.remove();
 
   // ---- churn
   const churn = el("div"); churn.style.marginTop = "18px"; box.appendChild(churn);

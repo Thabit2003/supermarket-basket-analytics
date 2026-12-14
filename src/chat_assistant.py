@@ -24,6 +24,7 @@ from src.churn_monitor import ChurnMonitor
 from src.customer_segmenter import CustomerSegmenter
 from src.demand_forecaster import DemandForecaster
 from src.graph_algorithms import GraphAlgorithms
+from src.member_masker import MemberMasker
 
 # Words that must not be mistaken for part of an item name when matching loosely.
 STOP_WORDS = {
@@ -86,8 +87,9 @@ EXAMPLE_QUESTIONS = [
 class ChatAssistant:
     """Turns a question into an answer using BasketAnalytics, ItemGraph and GraphAlgorithms."""
 
-    def __init__(self, analytics, repository, graph_getter):
+    def __init__(self, analytics, repository, graph_getter, masker=None):
         self.analytics = analytics
+        self.masker = masker or MemberMasker()     # in read-only mode member numbers are shown masked
         self.repository = repository
         self.graph_getter = graph_getter      # a function: called when a graph is needed
         self.forecaster = DemandForecaster(repository)
@@ -409,7 +411,7 @@ class ChatAssistant:
     def _answer_members(self, text, items, year, frequency):
         start, end = self._range(year)
         table = self.analytics.top_members(self._number(text), start, end)
-        rows = [[int(r["member"]), int(r["baskets"]), int(r["different_items"])]
+        rows = [[self.masker.show(int(r["member"])), int(r["baskets"]), int(r["different_items"])]
                 for r in table.to_dict("records")]
         answer = (f"The most active member{self._when(year)} is member {rows[0][0]}, with {rows[0][1]} "
                   f"baskets and {rows[0][2]} different items. Members are identified only by number.")
@@ -490,7 +492,7 @@ class ChatAssistant:
         check = self.churn.evaluate()
         answer = (f"Comparing each member with their own visiting rhythm, {now['counts']['At risk']} members are at risk, "
                   f"{now['counts']['Slipping']} are slipping and {now['counts']['Active']} are active. But a backtest says: {check['verdict']}")
-        rows = [[r["member"], r["days_away"], r["typical_gap_days"]] for r in now["rows"][:5]]
+        rows = [[self.masker.show(r["member"]), r["days_away"], r["typical_gap_days"]] for r in now["rows"][:5]]
         return self._reply(answer, "churn", {"columns": ["Member", "Days away", "Usual gap (days)"], "rows": rows},
                            "ChurnMonitor.assess() and evaluate()", ["How are customers grouped?", "Do customers come back?"])
 

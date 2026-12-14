@@ -22,6 +22,7 @@ import os
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from datetime import date
@@ -32,6 +33,7 @@ from src.basket_repository import BasketRepository
 from src.category_mapper import CategoryMapper
 from src.database_manager import DatabaseManager
 from src.item_graph import ItemGraph
+from src.member_masker import MemberMasker
 from src.query_runner import QueryRunner
 from src.visualisation_service import VisualisationService
 from src.web_frontend import WebFrontend
@@ -683,6 +685,127 @@ class TestReadOnlyMode(FrontendTestCase):
             self.assertIn("read-only", json.loads(body)["error"])
         self.assertEqual(self.db.count_rows("transactions"), 40)
         self.assertEqual(web.handle("/api/overview")[0], 200)      # reading still works
+
+
+class TestMemberNumbersInReadOnlyMode(FrontendTestCase):
+    """Read-only mode shows only the last three digits of a member number, and admin mode shows all."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo.add_basket(1808, "2015-03-01", ["tea"])             # a member number with four digits
+        self.repo.add_basket(1808, "2015-03-02", ["tea", "coffee"])
+        self.repo.add_basket(1808, "2015-03-03", ["tea"])
+        self.masker = MemberMasker(hidden=True)
+        self.locked = WebFrontend(self.analytics, self.repo, QueryRunner(self.db, hide_members=True),
+                                  self.visualiser, self.graph, editable=False, masker=self.masker)
+
+    def locked_json(self, url):
+        status, content_type, body = self.locked.handle(url)
+        return status, json.loads(body)
+
+    def test_the_session_says_member_numbers_are_hidden(self):
+        self.assertTrue(self.locked_json("/api/session")[1]["members_hidden"])
+        self.assertFalse(self.get_json("/api/session")[1]["members_hidden"])
+
+    def test_most_active_members_shows_only_the_last_three_digits(self):
+        _, rows = self.locked_json("/api/members?n=1")
+        self.assertEqual(rows[0]["member"], "***808")
+        self.assertEqual(rows[0]["baskets"], 3)
+        self.assertEqual(self.get_json("/api/members?n=1")[1][0]["member"], 1808)         # admin mode: in full
+
+    def test_baskets_show_a_masked_member_number(self):
+        _, rows = self.locked_json("/api/search?item=coffee&start=2015-03-01")
+        self.assertEqual([r["member_id"] for r in rows], ["***808"])
+        tid = rows[0]["transaction_id"]
+        self.assertEqual(self.locked_json(f"/api/basket?id={tid}")[1]["member_id"], "***808")
+        self.assertEqual(self.get_json(f"/api/basket?id={tid}")[1]["member_id"], 1808)
+
+    def test_the_member_number_never_appears_in_the_text_of_an_answer(self):
+        for url in ("/api/members?n=5", "/api/search?limit=100", "/api/basket?id=41"):
+            self.assertNotIn(b"1808", self.locked.handle(url)[2], url)
+
+    def test_searching_by_member_is_refused_but_admin_mode_allows_it(self):
+        status, data = self.locked_json("/api/search?member=1808")
+        self.assertEqual(status, 400)
+        self.assertIn("read-only", data["error"])
+        self.assertEqual(len(self.get_json("/api/search?member=1808")[1]), 3)
+
+    def test_looking_up_one_members_segment_is_refused(self):
+        status, data = self.locked_json("/api/segment_member?member=1808")
+        self.assertEqual(status, 400)
+        self.assertIn("read-only", data["error"])
+
+    def test_the_chat_assistant_masks_the_top_member(self):
+        _, reply = self.locked_json("/api/chat?q=" + quote("who are the top members?"))
+        self.assertEqual(reply["table"]["rows"][0][0], "***808")
+        self.assertNotIn("1808", reply["answer"])
+        self.assertIn("***808", reply["answer"])
+
+    def test_the_activity_log_is_masked(self):
+        from src.activity_logger import ActivityLogger
+        path = os.path.join(self.folder.name, "log.txt")
+        logger = ActivityLogger(path)
+        logger.log("ADD_BASKET", "id=9 member=1808 date=2015-05-05")
+        web = WebFrontend(self.analytics, self.repo, QueryRunner(self.db), self.visualiser, self.graph,
+                          logger=logger, editable=False, masker=self.masker)
+        lines = json.loads(web.handle("/api/log")[2])
+        self.assertIn("member=***808", lines[0])
+        self.assertNotIn("1808", lines[0])
+
+    def test_the_most_active_members_chart_has_masked_labels(self):
+        visualiser = VisualisationService(self.analytics, os.path.join(self.folder.name, "masked"), self.masker)
+        with unittest.mock.patch.object(visualiser, "_ranked_bars", return_value="x.png") as bars:
+            visualiser.chart_top_members()
+        self.assertEqual(bars.call_args[0][0][0], "member ***808")
+        plain = VisualisationService(self.analytics, os.path.join(self.folder.name, "plain"))
+        with unittest.mock.patch.object(plain, "_ranked_bars", return_value="x.png") as bars:
+            plain.chart_top_members()
+        self.assertEqual(bars.call_args[0][0][0], "member 1808")
+
+    # ---- the SQL tab: the member column cannot be read at all, however the query is written
+    def test_a_query_cannot_read_the_member_number(self):
+        for sql in ("SELECT member_id FROM transactions",
+                    "SELECT member_id AS who FROM transactions",
+                    "SELECT t.member_id FROM transactions t",
+                    "SELECT * FROM transactions",
+                    "SELECT * FROM members",
+                    "SELECT COUNT(DISTINCT member_id) FROM transactions",
+                    "SELECT purchase_date FROM transactions ORDER BY member_id",
+                    "SELECT transaction_id FROM transactions WHERE member_id = 1808",
+                    "SELECT (SELECT member_id FROM members LIMIT 1)"):
+            status, data = self.locked_json("/api/sql?q=" + quote(sql))
+            self.assertEqual(status, 400, sql)
+            self.assertIn("read-only mode", data["error"], sql)
+
+    def test_a_query_that_does_not_read_the_member_number_still_works(self):
+        status, data = self.locked_json("/api/sql?q=" + quote("SELECT COUNT(*) AS n FROM transactions"))
+        self.assertEqual(status, 200)
+        self.assertEqual(data["rows"][0]["n"], 43)
+        status, data = self.locked_json("/api/sql?q=" + quote("SELECT transaction_id, purchase_date FROM transactions LIMIT 2"))
+        self.assertEqual(status, 200)
+
+    def test_admin_mode_can_still_read_the_member_number(self):
+        status, data = self.get_json("/api/sql?q=" + quote("SELECT member_id FROM transactions WHERE member_id = 1808 LIMIT 1"))
+        self.assertEqual(data["rows"][0]["member_id"], 1808)
+
+    def test_the_connection_is_not_left_restricted_after_a_refused_query(self):
+        self.locked.handle("/api/sql?q=" + quote("SELECT member_id FROM transactions"))
+        self.assertEqual(self.repo.search_baskets(member_id=1808)[0]["member_id"], 1808)     # the app itself still reads it
+
+    def test_the_table_list_leaves_the_member_column_out(self):
+        tables = {t["table"]: [c["name"] for c in t["columns"]] for t in self.locked_json("/api/sql_schema")[1]}
+        self.assertNotIn("members", tables)                             # its only column is the member number
+        self.assertNotIn("member_id", tables["transactions"])
+        self.assertIn("purchase_date", tables["transactions"])
+        full = {t["table"]: [c["name"] for c in t["columns"]] for t in self.get_json("/api/sql_schema")[1]}
+        self.assertIn("member_id", full["transactions"])
+
+    def test_the_ready_made_queries_are_the_ones_that_do_not_need_member_numbers(self):
+        locked = [e["sql"] for e in self.locked_json("/api/sql_examples")[1]]
+        self.assertEqual(len(locked), 4)
+        for sql in locked:
+            self.assertEqual(self.locked.handle("/api/sql?q=" + quote(sql))[0], 200, sql)
+        self.assertEqual(len(self.get_json("/api/sql_examples")[1]), 6)
 
 
 class TestRealServer(FrontendTestCase):
