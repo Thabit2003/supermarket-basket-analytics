@@ -250,6 +250,12 @@ class TestQueryRunner(unittest.TestCase):
                 self.runner.run(sql)
         self.assertEqual(self.db.count_rows("items"), 4)    # nothing was harmed
 
+    def test_a_second_statement_is_refused_by_our_own_check_before_sqlite_sees_it(self):
+        # sqlite3 also refuses two statements, but with its own wording; ours must come first
+        with self.assertRaises(QueryError) as caught:
+            self.runner.run("SELECT 1; SELECT 2")
+        self.assertIn("Only one statement is allowed", str(caught.exception))
+
     def test_a_broken_query_gives_a_clear_error(self):
         with self.assertRaises(QueryError):
             self.runner.run("SELECT nothing FROM nowhere")

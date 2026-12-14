@@ -258,6 +258,17 @@ class TestUpdate(RepositoryTestCase):
         with self.assertRaises(RepositoryError):
             self.repo.update_item_quantity(9999, "tea", 2)
 
+    def test_a_quantity_below_one_is_refused_by_the_repository_with_a_clear_message(self):
+        # the database has its own rule too, but the repository must say it first, in plain words
+        basket_id = self.basket_id(1, "2015-02-01")
+        for bad in (0, -3):
+            with self.assertRaises(RepositoryError) as caught:
+                self.repo.update_item_quantity(basket_id, "tea", bad)
+            self.assertIn("whole number of 1 or more", str(caught.exception))
+            with self.assertRaises(RepositoryError) as caught:
+                self.repo.add_item_to_basket(basket_id, "butter", quantity=bad)
+            self.assertIn("whole number of 1 or more", str(caught.exception))
+
     def test_replacing_an_item_keeps_its_quantity(self):
         basket_id = self.basket_id(1, "2015-02-01")
         self.repo.update_item_quantity(basket_id, "tea", 4)
