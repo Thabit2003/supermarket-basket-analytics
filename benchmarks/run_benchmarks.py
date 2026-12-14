@@ -201,7 +201,6 @@ def benchmark_graph(baskets, graph):
         ("Top 10 pairs by lift (heap)", f"{graph.edge_count():,} edges", ms(median_time(lambda: algorithms.top_pairs(10, 10, "lift")))),
         ("Recommend 5 items for whole milk (heap)", "direct partners only", ms(median_time(lambda: algorithms.recommend("whole milk", 5)))),
         ("Items two steps from yogurt (breadth-first search)", f"{graph.node_count()} nodes, O(V + E)", ms(median_time(lambda: algorithms.two_hop_recommendations("yogurt", 5)))),
-        ("Shopping-mission groups (breadth-first search over all items)", f"{graph.node_count()} nodes, O(V + E)", ms(median_time(lambda: algorithms.shopping_missions(10, 1.5, 3)))),
     ]
     print(table(["Task", "Size", "Time"], rows))
     print("\nThe graph is rebuilt from the database each time it is needed so it is never out of date; the "

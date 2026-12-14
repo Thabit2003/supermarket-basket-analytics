@@ -56,7 +56,6 @@ Without an index SQLite reads every row, so the time grows with the table: about
 | Top 10 pairs by lift (heap) | 6,245 edges | 2.05 ms |
 | Recommend 5 items for whole milk (heap) | direct partners only | 0.14 ms |
 | Items two steps from yogurt (breadth-first search) | 165 nodes, O(V + E) | 0.17 ms |
-| Shopping-mission groups (breadth-first search over all items) | 165 nodes, O(V + E) | 1.59 ms |
 
 The graph is rebuilt from the database each time it is needed so it is never out of date; the web server keeps it between requests and drops it when a basket changes.
 
