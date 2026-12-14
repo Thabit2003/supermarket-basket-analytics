@@ -19,7 +19,7 @@ version ("Basket Atlas"), both working on the same SQLite database.
 | SQL | A read-only SQL console with the table list and ready-made example queries |
 | Charts | Seven report-quality charts drawn with matplotlib, saved as PNG files |
 | AI-ready data | Writes a 0/1 basket-by-item matrix, a feature table for each member and a data dictionary as CSV files for machine learning. Member numbers become pseudonyms unless you choose to keep them |
-| Extras | Export to CSV, activity log, settings file, input checking, 567 unit tests, ask-the-data chat assistant, demand forecast (time series and linear regression), customer segments and churn alerts |
+| Extras | Export to CSV, activity log, settings file, input checking, 575 Python unit tests plus 16 for the browser code, ask-the-data chat assistant, demand forecast (time series and linear regression), customer segments and churn alerts |
 
 ## Install
 
@@ -108,6 +108,7 @@ supermarket-basket-analytics/
 | `basket_analytics.py` | BasketAnalytics | Read-only questions about the data, answered as tables |
 | `query_runner.py` | QueryRunner | Runs a user's SELECT query safely and lists the tables |
 | `member_masker.py` | MemberMasker | Shows only the last three digits of a member number in read-only mode |
+| `errors.py` | BasketAtlasError | The one parent of every error the program raises on purpose, so one `except` can catch them all |
 | `item_graph.py` | ItemGraph | The graph of items bought together |
 | `graph_algorithms.py` | GraphAlgorithms | Heap ranking and breadth-first search on the graph |
 | `recommender_evaluator.py` | RecommenderEvaluator | Hold-out test of the suggestions against random and most-popular baselines |
@@ -203,7 +204,7 @@ The categories are our own grouping, because the dataset has none.
 python -m unittest discover -s tests
 ```
 
-567 tests, all passing. To see how much code they run (about 96%):
+575 tests, all passing. To see how much code they run (about 97%):
 
 ```
 pip install coverage
