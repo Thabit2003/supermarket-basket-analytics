@@ -1,13 +1,13 @@
 """
 visualisation_service.py
 
-Step 7: draws the charts and saves them as PNG pictures.
+Draws the charts and saves them as PNG files.
 
 matplotlib is the drawing library. The charts follow a few simple rules so
 they are easy to read and honest:
     * One colour (blue) when there is only one kind of thing to show. A
       rainbow of colours would add nothing.
-    * Titles say the FINDING ("Whole milk is in 16% of baskets"), not just
+    * Titles say the finding ("Whole milk is in 16% of baskets"), not just
       the topic. The numbers in each title are worked out from the data, so
       they are always true.
     * Values are printed on the bars, so no one has to read them off an axis.
@@ -146,7 +146,7 @@ class VisualisationService:
         return self._save(figure, filename)
 
     # ==================================================================
-    # 1. Most frequently bought items
+    # Most frequently bought items
     # ==================================================================
     @_needs_data("01_top_items.png")
     def chart_top_items(self):
@@ -160,7 +160,7 @@ class VisualisationService:
             "Number of baskets containing the item")
 
     # ==================================================================
-    # 2. Baskets per month
+    # Baskets per month
     # ==================================================================
     def _month_labels(self, axes, months):
         """Label every third month so the axis stays readable."""
@@ -208,7 +208,7 @@ class VisualisationService:
         return self._save(figure, "02_monthly_baskets.png")
 
     # ==================================================================
-    # 3. Average basket size per month
+    # Average basket size per month
     # ==================================================================
     @_needs_data("03_average_basket_size.png")
     def chart_average_basket_size(self):
@@ -251,7 +251,7 @@ class VisualisationService:
         return self._save(figure, "03_average_basket_size.png")
 
     # ==================================================================
-    # 4. Basket size distribution
+    # Basket size distribution
     # ==================================================================
     @_needs_data("04_basket_sizes.png")
     def chart_basket_sizes(self):
@@ -278,7 +278,7 @@ class VisualisationService:
         return self._save(figure, "04_basket_sizes.png")
 
     # ==================================================================
-    # 5. Most active members
+    # Most active members
     # ==================================================================
     @_needs_data("05_top_members.png")
     def chart_top_members(self):
@@ -293,7 +293,7 @@ class VisualisationService:
             "Number of baskets (shopping trips)")
 
     # ==================================================================
-    # 6. Purchases by category
+    # Purchases by category
     # ==================================================================
     @_needs_data("06_categories.png")
     def chart_categories(self):
@@ -309,7 +309,7 @@ class VisualisationService:
             "Number of purchases", height=6.5)
 
     # ==================================================================
-    # 7. Category lift heat map
+    # Category lift heat map
     # ==================================================================
     @_needs_data("07_category_lift.png")
     def chart_category_lift(self):

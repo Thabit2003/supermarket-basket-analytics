@@ -5,7 +5,7 @@ ChurnMonitor: spots members who are drifting away, before they are gone.
 
 The idea is a RELATIVE one. Someone who shops every week and has been away for six weeks is a
 warning sign; someone who shops twice a year and has been away for six weeks is normal. So each
-member is compared with their OWN rhythm:
+member is compared with their own rhythm:
 
     typical gap   the median number of days between their visits
     days away     days since their last visit (as of a chosen date)
@@ -19,8 +19,8 @@ Only members with at least 3 visits get a rhythm (2 visits give one gap, which t
 
 evaluate() tests the rule honestly. It pretends it is an earlier date, flags members, then looks at
 what they did in the next 180 days. If "At risk" members really are the ones who stop coming, they
-will stay away more often than "Active" members do. If not, the rule is useless and the report
-must say so.
+will stay away more often than "Active" members do. If not, the rule is useless and
+the result should say so.
 """
 
 from datetime import date, timedelta

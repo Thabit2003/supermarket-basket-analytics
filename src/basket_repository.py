@@ -1,16 +1,13 @@
 """
 basket_repository.py
 
-Step 3b of the system: Create, Read, Update and Delete (CRUD) baskets.
+Create, read, update and delete (CRUD) for baskets.
 
-A "repository" is a class that hides the SQL. The rest of the program says
-"find the baskets for member 1808" and the repository works out the SQL.
-This keeps the SQL in one place, which makes it easier to test and change.
+The repository hides the SQL: the rest of the program asks for "the baskets of member 1808" and
+this class works out the query. Keeping the SQL in one place makes it easier to test and change.
 
-SECURITY NOTE: every value a user supplies (member number, item name, date)
-is passed to SQL through a "?" placeholder, never joined into the SQL text.
-That makes SQL injection impossible, because SQLite treats the value as
-plain data and never as SQL code.
+Every value a user supplies (member number, item name, date) reaches SQL through a "?"
+placeholder, never joined into the SQL text, so SQLite treats it as data and it cannot run as SQL.
 """
 
 import sqlite3
@@ -182,7 +179,7 @@ class BasketRepository:
     def search_baskets(self, transaction_id=None, member_id=None, item_name=None,
                        start_date=None, end_date=None, min_size=None,
                        max_size=None, limit=None):
-        """Find baskets that match ALL the filters given. Leave a filter as
+        """Find baskets that match all the filters given. Leave a filter as
         None to ignore it.
 
         Filters: transaction id, member, item (baskets that contain it), date
@@ -217,7 +214,7 @@ class BasketRepository:
             where.append("t.purchase_date <= ?")
             values.append(self._check_date(end_date))
         if item_name is not None:
-            # Keep only baskets that contain this item. We still show ALL
+            # Keep only baskets that contain this item. We still show all
             # the items in each basket, which is why this is a subquery.
             where.append(
                 "t.transaction_id IN (SELECT b2.transaction_id FROM basket_items b2 "
@@ -344,11 +341,10 @@ class BasketRepository:
     def remove_item_from_basket(self, transaction_id, item_name):
         """Take one item out of a basket.
 
-        A basket cannot exist with no items. So if this was the LAST item,
-        the whole basket is deleted too.
+        A basket cannot exist with no items, so removing the last item deletes the whole basket.
 
-        Returns True if the basket was deleted, False if it still exists.
-        The caller (the menu) can use this to tell the user what happened.
+        Returns True if the basket was deleted, False if it still exists, so the caller can
+        tell the user which happened.
         """
         name = self._check_item_name(item_name)
         basket = self._require_basket(transaction_id)

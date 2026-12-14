@@ -3,9 +3,8 @@ category_mapper.py
 
 Groups the individual items into broader categories.
 
-The dataset has no category column, so these groups are our own choice,
-made by hand. This is a judgement call, and the report should say so.
-The mapper only does one job: given an item name, tell us its category.
+The dataset has no category column, so these groups are a judgement call made by hand, not
+something the data states. The mapper has one job: given an item name, return its category.
 """
 
 

@@ -12,7 +12,7 @@ The test (called a hold-out test):
        show the rest to each method. The method gives 5 suggestions.
     3. It scores a HIT if the hidden item is among the 5 suggestions.
 
-Methods compared (each suggests items that are NOT already in the basket):
+Methods compared (each suggests items that are not already in the basket):
     random       a seeded random pick. A method must beat this to be worth anything.
     popular      the 5 items bought in the most training baskets. It ignores the basket.
     together     adds up how many baskets each candidate shared with the basket's items.

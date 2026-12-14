@@ -1,23 +1,16 @@
 """
 user_interface.py
 
-Step 6: the command-line menu.
+The command-line menu, and the only class that talks to the person at the keyboard.
 
-The UserInterface is the ONLY class that talks to the person at the keyboard.
-It does no calculating of its own. For each menu choice it:
-    1. asks for what it needs (and checks the answer),
-    2. calls the class that does the real work,
-    3. prints the result and writes a line to the activity log.
+It does no calculating of its own. For each choice it asks for what it needs and checks it, calls
+the class that does the work, then prints the result and writes a line to the activity log.
 
-Because every other class refuses bad input and raises its own kind of
-error, the menu catches those errors, prints a plain message and carries on.
-A wrong key press or a bad value can never crash the program.
+Every other class refuses bad input with its own kind of error, so the menu catches those,
+prints a plain message and carries on: a bad value cannot crash the program.
 
-How the loop works: run() repeats "show menu, read choice, do it" with a
-while loop until the user chooses 0. Sub-menus use the same helper.
-
-For testing, the input and output functions are passed in. Normally they are
-Python's input() and print(), but a test can pass in a script of answers.
+The input and output functions are passed in. Normally they are input() and print(), but a test
+can pass in a script of answers.
 """
 
 from datetime import datetime
@@ -202,7 +195,7 @@ class UserInterface:
         self.write("Goodbye.")
 
     # ==================================================================
-    # 1. Overview
+    # Overview
     # ==================================================================
     def show_overview(self):
         start, end = self._ask_period()
@@ -219,7 +212,7 @@ class UserInterface:
         self.logger.log("OVERVIEW", self._filter_text(start=start, end=end))
 
     # ==================================================================
-    # 2. Items
+    # Items
     # ==================================================================
     def item_menu(self):
         self._run_menu("ITEM POPULARITY", [
@@ -253,7 +246,7 @@ class UserInterface:
         self.logger.log("CATEGORIES", self._filter_text(start=start, end=end))
 
     # ==================================================================
-    # 3. Members and time
+    # Members and time
     # ==================================================================
     def member_menu(self):
         self._run_menu("MEMBERS AND ACTIVITY OVER TIME", [
@@ -275,7 +268,7 @@ class UserInterface:
         self.logger.log("MONTHLY", self._filter_text(start=start, end=end))
 
     # ==================================================================
-    # 4. Basket sizes and repeat purchases
+    # Basket sizes and repeat purchases
     # ==================================================================
     def basket_menu(self):
         self._run_menu("BASKET SIZES AND REPEAT PURCHASES", [
@@ -312,7 +305,7 @@ class UserInterface:
         self.logger.log("REPEAT_ITEMS", self._filter_text(n=n, start=start, end=end))
 
     # ==================================================================
-    # 5. Search and filter
+    # Search and filter
     # ==================================================================
     def search_baskets(self):
         self.write("Leave a filter empty (press Enter) to ignore it.")
@@ -344,7 +337,7 @@ class UserInterface:
             self.logger.log("EXPORT", path)
 
     # ==================================================================
-    # 6. Add, change, delete
+    # Add, change, delete
     # ==================================================================
     def manage_menu(self):
         self._run_menu("ADD, CHANGE OR DELETE A BASKET", [
@@ -466,7 +459,7 @@ class UserInterface:
         self.logger.log("DELETE_BASKET", f"id={basket['transaction_id']}")
 
     # ==================================================================
-    # 7. Item relationships (the graph)
+    # Item relationships (the graph)
     # ==================================================================
     def _get_algorithms(self):
         """Build the item graph the first time it is needed, then reuse it."""
@@ -570,7 +563,7 @@ class UserInterface:
         self.logger.log("TEST_SUGGESTIONS", f"tested={result['tested']}")
 
     # ==================================================================
-    # 8. SQL
+    # SQL
     # ==================================================================
     def sql_menu(self):
         self.write("")
@@ -591,7 +584,7 @@ class UserInterface:
         self._show_table(table, title, note)
 
     # ==================================================================
-    # 9. Charts (needs the visualiser)
+    # Charts (needs the visualiser)
     # ==================================================================
     def chart_menu(self):
         options = [
@@ -613,7 +606,7 @@ class UserInterface:
         self.logger.log("CHART", path)
 
     # ==================================================================
-    # 10. Refresh and log
+    # Refresh and log
     # ==================================================================
     def refresh(self):
         self.write("This reloads the CSV file, cleans it and REBUILDS the database.")

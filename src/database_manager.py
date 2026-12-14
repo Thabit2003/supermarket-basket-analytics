@@ -1,18 +1,12 @@
 """
 database_manager.py
 
-Step 3a of the system: look after the SQLite database.
+Looks after the SQLite database: opens and closes the connection, creates or drops the tables
+from sql/schema.sql, and loads the cleaned records into them.
 
-This class has three jobs:
-    1. open and close the connection to the database file,
-    2. create (or drop) the tables using sql/schema.sql,
-    3. load the cleaned records into those tables.
-
-It does NOT search or edit individual records. That is the job of a
-separate class (the repository), which keeps each class to one job.
-
-SQLite (sqlite3) is a small database that lives in a single file and comes
-with Python, so nothing needs to be installed.
+Searching and editing single records is the repository's job (basket_repository.py), so each
+class has one reason to change. SQLite keeps everything in one file and ships with Python, so
+nothing needs installing.
 """
 
 import sqlite3

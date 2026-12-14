@@ -3,12 +3,12 @@ chat_assistant.py
 
 ChatAssistant: answers plain-English questions about the shop's data.
 
-It is deliberately NOT a large language model. It does three simple, explainable steps:
-    1. READ the question: lower-case it, find which items it mentions and which year (if any).
-    2. DECIDE what is being asked (the "intent") by counting keyword matches.
-    3. ANSWER by calling our own analytics code and writing the numbers into a sentence.
+It is deliberately not a large language model. It works in three explainable steps:
+    1. read the question: lower-case it, find which items it mentions and which year (if any)
+    2. decide what is being asked (the "intent") by counting keyword matches
+    3. answer by calling the analytics code and writing the numbers into a sentence
 
-Why this design (for the report):
+Why this design:
     - Every number comes from the database, so it cannot invent facts (an LLM can "hallucinate").
     - It runs offline: no data leaves the computer, no API key, no cost.
     - It is deterministic, so it can be unit-tested like any other class.
@@ -139,7 +139,7 @@ class ChatAssistant:
         return reply
 
     # ==================================================================
-    # Step 1: reading the question
+    # Reading the question
     # ==================================================================
     @staticmethod
     def _normalise(question):
@@ -300,7 +300,7 @@ class ChatAssistant:
         return "about as often as chance would predict"
 
     # ==================================================================
-    # Step 3: one method per intent. Each is named _answer_<intent>.
+    # One method per intent, each named _answer_<intent>
     # ==================================================================
     def _answer_help(self, text, items, year, frequency):
         return self._reply(

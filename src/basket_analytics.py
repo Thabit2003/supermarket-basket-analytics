@@ -1,21 +1,16 @@
 """
 basket_analytics.py
 
-Step 4 of the system: turn the stored baskets into useful insights.
+Turns the stored baskets into summaries: item popularity, activity over time, basket sizes,
+repeat customers and item pairs.
 
-How the work is shared between SQL and pandas:
-    * SQL does the heavy lifting inside the database: joining tables,
-      grouping and counting. Databases are built for this.
-    * pandas then receives each result as a table (a "DataFrame") and adds
-      the extra columns that are easier to calculate in Python, such as
-      percentages, confidence and lift.
+SQL does the joining, grouping and counting inside the database, which is what it is built for.
+pandas receives each result as a table and adds the columns that are easier in Python, such as
+percentages, confidence and lift. Every method returns a DataFrame or a plain dictionary, so the
+same result can be printed, charted or exported.
 
-Every method returns a pandas DataFrame (a table) or a plain dictionary,
-so the same results can be printed, charted or exported later.
-
-Most methods accept an optional start_date and end_date, so every report
-can be limited to a period. User values always go to SQL through "?"
-placeholders, never joined into the SQL text.
+Most methods take an optional start_date and end_date to limit the analysis to a period. User
+values always reach SQL through "?" placeholders, never joined into the SQL text.
 """
 
 import sqlite3
@@ -89,7 +84,7 @@ class BasketAnalytics:
             raise AnalyticsError(f"The query failed: {error}")
 
     # ==================================================================
-    # 1. Overview numbers
+    # Overview numbers
     # ==================================================================
     def overview(self, start_date=None, end_date=None):
         """Headline numbers: records, units, members, items, baskets, dates, averages.
@@ -128,7 +123,7 @@ class BasketAnalytics:
         }
 
     # ==================================================================
-    # 2. Item popularity
+    # Item popularity
     # ==================================================================
     def item_frequency(self, start_date=None, end_date=None):
         """How many baskets each item appears in, most popular first.
@@ -192,7 +187,7 @@ class BasketAnalytics:
         return table
 
     # ==================================================================
-    # 3. Member activity
+    # Member activity
     # ==================================================================
     def member_activity(self, start_date=None, end_date=None):
         """Per member: number of baskets (visits), items bought, first/last visit.
@@ -223,7 +218,7 @@ class BasketAnalytics:
         return self.member_activity(start_date, end_date).head(n).reset_index(drop=True)
 
     # ==================================================================
-    # 4. Activity over time
+    # Activity over time
     # ==================================================================
     def monthly_activity(self, start_date=None, end_date=None):
         """Baskets, items and active members for each month (YYYY-MM)."""
@@ -255,7 +250,7 @@ class BasketAnalytics:
         return self._query(sql, values)
 
     # ==================================================================
-    # 5. Basket size
+    # Basket size
     # ==================================================================
     def basket_size_distribution(self, start_date=None, end_date=None):
         """How many baskets have 1 item, 2 items, 3 items and so on."""
@@ -295,7 +290,7 @@ class BasketAnalytics:
         }
 
     # ==================================================================
-    # 6. Items bought together
+    # Items bought together
     # ==================================================================
     def top_pairs(self, n=10, min_together=1, start_date=None, end_date=None,
                   sort_by="together"):
@@ -414,7 +409,7 @@ class BasketAnalytics:
         return pairs
 
     # ==================================================================
-    # 7. Repeat purchases
+    # Repeat purchases
     # ==================================================================
     def repeat_customer_summary(self, start_date=None, end_date=None):
         """How many members come back, and how long they wait between visits."""

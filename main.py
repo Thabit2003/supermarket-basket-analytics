@@ -46,13 +46,13 @@ def build_database(config, database):
     """
     lines = []
 
-    # Step 1: load
+    # load the CSV
     loader = DataLoader(config.get("raw_csv"))
     records = loader.load()
     lines.append(f"Loaded {loader.row_count()} rows from {config.get('raw_csv')} "
                  f"({len(loader.skipped_rows)} unreadable rows skipped)")
 
-    # Step 2: clean and save
+    # clean it and save the result
     cleaner = DataCleaner(records)
     cleaner.clean()
     cleaner.save(config.get("clean_csv"))
@@ -62,7 +62,7 @@ def build_database(config, database):
     lines.append(f"{s['rows_out']} basket lines, {s['units']} units. "
                  f"Saved to {config.get('clean_csv')}")
 
-    # Step 3: database
+    # build the database
     if database.connection is None:
         database.connect()
     database.drop_tables()   # start fresh, so running it twice gives the same result

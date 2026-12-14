@@ -2,8 +2,7 @@
 run_examples.py
 
 Runs the example queries in sql/example_queries.sql and sql/crud_examples.sql against the real
-database and prints the results as Markdown, so the queries and their outputs can be pasted
-into the report. Use it from the project folder:
+database and prints the results as Markdown, so each query can be read next to its output. Use it from the project folder:
 
     py sql/run_examples.py > sql/example_outputs.md
 

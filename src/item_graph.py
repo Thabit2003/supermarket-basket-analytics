@@ -1,27 +1,19 @@
 """
 item_graph.py
 
-Step 5a: the advanced data structure, an ITEM CO-OCCURRENCE GRAPH.
+Item co-occurrence graph: each node is an item, and an edge joins two items bought in the same
+basket. The edge weight is the number of baskets that contained both.
 
-What a graph is: a set of "nodes" joined by "edges".
-    * Each NODE is an item (tea, whole milk, ...).
-    * Each EDGE joins two items that were bought in the same basket.
-    * Each edge has a WEIGHT: the number of baskets that contained both.
-
-How it is stored: an "adjacency dictionary", which is a dictionary of
-dictionaries. For example:
+It is stored as a dictionary of dictionaries:
 
     adjacency["tea"]["coffee"] = 2     # tea and coffee were in 2 baskets together
     adjacency["coffee"]["tea"] = 2     # the same fact, stored from coffee's side
 
-Storing each edge twice (once from each end) means "who is linked to tea?"
-is a single dictionary lookup, which is fast. The cost is a little extra
-memory. This graph has no direction: if tea goes with coffee, coffee goes
-with tea.
+Storing each edge from both ends makes "who is bought with tea?" a single lookup, at the cost of
+some extra memory. The graph has no direction: if tea goes with coffee, coffee goes with tea.
 
-This class only HOLDS and answers questions about the graph. The algorithms
-that search it (top pairs, recommendations, two-step links) live in
-graph_algorithms.py, so each file has one job.
+This class holds the graph and answers questions about it. The algorithms that search it live in
+graph_algorithms.py.
 """
 
 
@@ -104,7 +96,7 @@ class ItemGraph:
         return self.item_counts[item]
 
     def weight(self, a, b):
-        """How many baskets contain BOTH items (0 if they never met)."""
+        """How many baskets contain both items (0 if they never met)."""
         self.require_item(a)
         self.require_item(b)
         return self.adjacency[a].get(b, 0)

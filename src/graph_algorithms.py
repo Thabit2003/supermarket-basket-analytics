@@ -1,21 +1,16 @@
 """
 graph_algorithms.py
 
-Step 5b: the ALGORITHMS that work on the ItemGraph.
+Ranking and search on the item graph (see item_graph.py). Nothing here changes the graph.
 
-    1. top_pairs ................ ranks the best pairs using a HEAP
-    2. most_connected_items ..... ranks items by how many partners they have
-    3. recommend ................ "customers who bought X also bought..."
-    4. two_hop_recommendations .. BREADTH-FIRST SEARCH for indirect links
+    top_pairs                 the k strongest pairs of items
+    most_connected_items      the items bought with the most different partners
+    recommend                 "bought X, also bought ...": the direct partners of one item
+    two_hop_recommendations   items linked to X only through its partners (breadth-first search)
 
-About the heap: the brief lists "priority queue or heap" as an option. It was learned separately
-(Python's heapq module). The alternative would be to sort every candidate and keep the first k. The heap
-does the same job in O(n log k) instead of O(n log n).
-Breadth-first search and the queue (deque) are the standard graph-traversal tools.
-
-Notation for the efficiency notes (Big-O):
-    V = number of items (nodes)   E = number of item pairs (edges)
-    k = how many results we ask for
+Every ranking asks for the best k of many candidates, with k small. A heap of size k does that in
+O(n log k); sorting all n candidates first costs O(n log n) and throws most of the order away.
+benchmarks/results.md measures the difference.
 """
 
 import heapq
@@ -25,16 +20,14 @@ from src.item_graph import GraphError
 
 
 class _Ranked:
-    """One candidate in a ranking, used inside the heap.
+    """One candidate in a ranking.
 
-    A heap keeps the SMALLEST value at the front. We make "smallest" mean
-    "WORST candidate", so the front of the heap is always the first one to
-    throw away. That lets us keep only the best k candidates at any time.
+    heapq keeps the smallest value at the front, so "smaller" is defined as "worse": the front
+    of the heap is then the candidate to drop when a better one arrives.
 
     scores : numbers where bigger is better, e.g. (lift, together)
-    names  : names used to break ties, where the earlier name (A before B)
-             is better. Breaking ties the same way every time makes the
-             results repeatable.
+    names  : tie-break, where the alphabetically earlier name wins, so equal scores always come
+             out in the same order and results are repeatable
     """
 
     def __init__(self, scores, names, payload):
@@ -43,29 +36,23 @@ class _Ranked:
         self.payload = payload
 
     def __lt__(self, other):
-        """True if this candidate is WORSE than the other one."""
+        """True if this candidate ranks below the other one."""
         if self.scores != other.scores:
             return self.scores < other.scores
         return self.names > other.names   # a later name is the worse one
 
 
 def top_k(candidates, k):
-    """Return the best k candidates, best first, using a heap.
+    """The best k candidates, best first.
 
-    Idea: keep a small heap holding the best k seen so far. For each new
-    candidate, if it beats the worst one in the heap, swap them. At the end
-    the heap holds the best k.
-
-    Efficiency: each of the n candidates costs at most O(log k), so the whole
-    thing is O(n log k). Sorting all n candidates first would cost O(n log n),
-    and we would throw most of that work away. When k is small (like 10) the
-    heap is clearly better.
+    The heap holds the best k seen so far. A new candidate replaces the worst of them if it
+    ranks higher, so each of the n candidates costs at most O(log k).
     """
     heap = []
     for candidate in candidates:
         if len(heap) < k:
             heapq.heappush(heap, candidate)
-        elif heap[0] < candidate:          # the worst kept one is worse than the new one
+        elif heap[0] < candidate:          # the worst one kept ranks below the new one
             heapq.heapreplace(heap, candidate)
     return sorted(heap, reverse=True)      # best first
 
@@ -80,18 +67,12 @@ class GraphAlgorithms:
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise GraphError("k must be a positive whole number.")
 
-    # ------------------------------------------------------------------
-    # 1. Top pairs (heap)
-    # ------------------------------------------------------------------
     def top_pairs(self, k=10, min_together=1, by="together"):
-        """The k best pairs of items, ranked with a heap.
+        """The k best pairs of items.
 
         by="together" : most baskets containing the pair
-        by="lift"     : strongest link compared with chance. Use a
-                        min_together of 10 or more here, because a pair seen
-                        once or twice can have a huge lift just by luck.
-
-        Efficiency: O(E log k).
+        by="lift"     : strongest link compared with chance. Use min_together of 10 or more
+                        here: a pair seen once or twice can have a huge lift by luck.
         """
         self._check_k(k)
         if by not in ("together", "lift"):
@@ -99,9 +80,8 @@ class GraphAlgorithms:
 
         graph = self.graph
 
-        # Rank using only the cheap numbers. The full record (support,
-        # confidence, lift) is built afterwards for the k winners only,
-        # instead of for all E pairs.
+        # Rank on the cheap numbers only; the full record (support, confidence, lift)
+        # is built afterwards for the k winners, not for every pair.
         candidates = []
         for a, b, together in graph.edges():
             if together < min_together:
@@ -109,7 +89,7 @@ class GraphAlgorithms:
             if by == "lift":
                 scores = (graph.lift(a, b), together)
             else:
-                scores = (together,)   # equal counts are then ordered by name
+                scores = (together,)   # equal counts fall back to the name tie-break
             candidates.append(_Ranked(scores, (a, b), (a, b, together)))
 
         results = []
@@ -126,14 +106,8 @@ class GraphAlgorithms:
             })
         return results
 
-    # ------------------------------------------------------------------
-    # 2. Most connected items (heap)
-    # ------------------------------------------------------------------
     def most_connected_items(self, k=10):
-        """The k items that have been bought with the most DIFFERENT other items.
-
-        These are the "hubs" of the graph. Efficiency: O(V log k).
-        """
+        """The k items bought with the most different other items (the hubs of the graph)."""
         self._check_k(k)
         candidates = []
         for item in self.graph.items():
@@ -146,14 +120,10 @@ class GraphAlgorithms:
             candidates.append(_Ranked((degree, record["baskets"]), (item,), record))
         return [entry.payload for entry in top_k(candidates, k)]
 
-    # ------------------------------------------------------------------
-    # 3. Direct recommendations
-    # ------------------------------------------------------------------
     def recommend(self, item, k=5, by="lift", min_together=10):
-        """'Customers who bought this also bought...' ranked with a heap.
+        """'Customers who bought this also bought ...': the item's direct partners, best k.
 
-        Looks only at the item's direct partners, so it costs
-        O(d log k) where d is the number of partners.
+        Only the item's own partners are looked at, not every pair in the graph.
         """
         self._check_k(k)
         if by not in ("together", "lift", "confidence"):
@@ -178,29 +148,19 @@ class GraphAlgorithms:
             candidates.append(_Ranked(scores, (partner,), record))
         return [entry.payload for entry in top_k(candidates, k)]
 
-    # ------------------------------------------------------------------
-    # 4. Indirect recommendations (breadth-first search)
-    # ------------------------------------------------------------------
     def two_hop_recommendations(self, item, k=5, min_together=20):
-        """Items that are NOT strongly bought with this one, but are bought
-        with the items that are. "Friends of friends."
+        """Items not strongly bought with this one, but bought with the items that are.
 
-        Breadth-first search (BFS) explores a graph in rings: first the
-        item itself, then its direct partners (ring 1), then THEIR partners
-        (ring 2). We stop at ring 2. An item in ring 2 is a candidate if it
-        was not already in ring 1. It scores higher the more ring-1 items
-        lead to it.
-
-        Only "strong" links (at least min_together baskets) are followed, so
-        one-off pairs do not create false links.
-
-        Efficiency: BFS visits each node and edge at most once, O(V + E).
+        Breadth-first search in two rings: the item's strong partners (ring 1), then their
+        strong partners (ring 2). An item in ring 2 that is not also in ring 1 is a candidate,
+        and it ranks higher the more ring-1 items lead to it. Only links seen in at least
+        min_together baskets are followed, so one-off pairs do not create false routes.
         """
         self._check_k(k)
         graph = self.graph
         graph.require_item(item)
 
-        # Ring 1: the strong direct partners.
+        # ring 1: the strong direct partners
         ring_one = {}
         queue = deque()
         for partner, together in graph.neighbours(item).items():
@@ -208,8 +168,8 @@ class GraphAlgorithms:
                 ring_one[partner] = together
                 queue.append(partner)
 
-        # Ring 2: for each ring-1 item, look at its strong partners.
-        found = {}   # candidate -> list of ring-1 items that lead to it
+        # ring 2: the strong partners of each ring-1 item
+        found = {}   # candidate -> the ring-1 items that lead to it
         while queue:
             middle = queue.popleft()
             for candidate, together in graph.neighbours(middle).items():

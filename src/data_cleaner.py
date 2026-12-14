@@ -1,16 +1,13 @@
 """
 data_cleaner.py
 
-Step 2 of the system: clean the data.
+Cleans the raw records, in this order:
+    1. fix item names (spaces, capitals, near-duplicate spellings)
+    2. turn the date text into a real date
+    3. merge repeated rows into one record with a quantity
+    4. save the result to a new CSV file
 
-The cleaner does four jobs, in this order:
-    1. Fix item names i.e. spaces, capitals, near-duplicate names.
-    2. Turn the Date text into a real date.
-    3. Merge repeated rows into one record with a Quantity.
-    4. Save the cleaned data to a new CSV file.
-
-The original file in data/raw is never changed. We only ever write a
-new file into data/processed.
+The original file in data/raw is never changed; the cleaned data goes to data/processed.
 """
 
 import csv

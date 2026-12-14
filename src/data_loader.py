@@ -1,29 +1,24 @@
 """
 data_loader.py
 
-Step 1 of the system: read the supermarket CSV file into Python.
+Reads the supermarket CSV file into Python.
 
-This file only LOADS the data. It does not clean it (that is the job of
-the DataCleaner class in the next step). Keeping these two jobs apart
-follows the Single Responsibility Principle: one class, one job.
+This class only loads. Cleaning is DataCleaner's job, so a change to the cleaning rules never
+touches the code that reads the file.
 """
 
 import csv
 
 
 class DataLoadError(Exception):
-    """Our own exception type, raised when the dataset cannot be loaded.
-
-    Using a custom exception means the rest of the program can catch
-    "something went wrong while loading" with a single except block.
-    """
+    """Raised when the dataset cannot be loaded, so callers can catch loading problems in one place."""
     pass
 
 
 class DataLoader:
     """Reads the supermarket basket CSV file into a list of dictionaries."""
 
-    # The three columns the coursework says the file must have.
+    # the columns every row needs
     REQUIRED_COLUMNS = ["Member_number", "Date", "itemDescription"]
 
     def __init__(self, file_path):

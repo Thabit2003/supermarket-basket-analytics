@@ -1,7 +1,7 @@
 """
 run_benchmarks.py
 
-Measures the efficiency claims made in the report, on the real data and on bigger made-up data:
+Measures the efficiency claims made in the code comments, on the real data and on bigger made-up data:
 
     1. Heap against full sort for "the best k candidates"      (graph_algorithms.top_k)
     2. A dictionary of dictionaries against a list scan         (ItemGraph weight lookup)

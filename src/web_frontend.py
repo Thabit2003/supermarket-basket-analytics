@@ -3,28 +3,23 @@ web_frontend.py
 
 A browser front end for the system (an alternative to the text menu).
 
-HOW IT WORKS (plain language)
-    Python starts a tiny web server on YOUR OWN computer (address 127.0.0.1,
-    which other computers cannot reach). The browser loads one page
-    (web/index.html). The page asks the server for data by visiting addresses
-    such as /api/overview or /api/recommend?item=whole milk. The server calls
-    the SAME classes the text menu uses (BasketAnalytics, GraphAlgorithms,
-    QueryRunner, VisualisationService) and sends back the answer as JSON, a
-    plain-text format that JavaScript in the page can read.
+How it works
+    Python starts a small web server on this computer (127.0.0.1, which other computers cannot
+    reach). The browser loads one page (web/index.html), which asks the server for data at
+    addresses such as /api/overview or /api/recommend?item=whole milk. The server calls the same
+    classes the text menu uses (BasketAnalytics, GraphAlgorithms, QueryRunner,
+    VisualisationService) and returns the answer as JSON. There is no analysis logic here: this
+    class only translates web requests into calls on those classes.
 
-    So there is no new logic here: this class only translates between web
-    requests and the classes we already built and tested.
-
-DESIGN CHOICES
+Design choices
     - Standard library only (http.server), so nothing extra to install.
-    - Reading is open; WRITING is locked down. A page in a browser can be
-      attacked in ways a keyboard cannot: another website you have open could try
-      to send requests to this server through your browser (CSRF), or trick the
-      browser into talking to it under another name (DNS rebinding). So every
-      change must (1) be a POST, (2) carry a secret token that only pages loaded
-      from THIS server can read, (3) be sent as JSON (which browsers refuse to send
-      across sites without permission), and (4) come from a Host/Origin that is
-      this computer. Writing can be switched off completely (read-only mode).
+    - Reading is open; writing is locked down. A web page can be attacked in ways a keyboard
+      cannot: another site open in the same browser could send requests to this server (CSRF),
+      or trick the browser into reaching it under another name (DNS rebinding). So every change
+      must (1) be a POST, (2) carry a secret token that only pages loaded from this server can
+      read, (3) be sent as JSON, which browsers will not send across sites without permission,
+      and (4) come from a Host/Origin that is this computer. Writing can be switched off
+      completely (read-only mode), which also masks member numbers.
     - handle() takes a path and returns (status, content type, bytes) and does
       no network work, so it can be tested without starting a server.
     - Chart files are only ever served by name from the visualiser's own list,
@@ -32,8 +27,7 @@ DESIGN CHOICES
     - Page text is inserted with textContent, never innerHTML, so item names
       from the data can never be run as code (prevents script injection).
 
-Note for the report: this front end was written with AI assistance and then
-read, tested and checked by the author.
+Written with AI assistance, then reviewed and tested by the author.
 """
 
 import hmac
