@@ -19,3 +19,6 @@ outputs/*
 .idea/
 .DS_Store
 .ipynb_checkpoints/
+
+# Coverage data made by "coverage run"
+.coverage
