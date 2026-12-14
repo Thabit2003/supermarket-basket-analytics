@@ -211,6 +211,14 @@ coverage run --source=src -m unittest discover -s tests
 coverage report
 ```
 
+The browser code in `web/` has its own tests for the parts that do not need a real page (number
+formatting, building request URLs, reading the server's answer, axis maths). They use Node's built-in
+test runner, so nothing needs installing beyond Node 20.19 or newer:
+
+```
+node --test "tests/js/*.test.mjs"
+```
+
 ## Notes on the analysis
 
 - The forecast compares five methods by predicting the last six months one month at a time, and
