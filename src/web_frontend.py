@@ -451,9 +451,9 @@ class WebFrontend:
             centre = params.get("item", "").strip().lower()
             self._bought_in_range(graph, centre, ranged)
             k = self._whole_number(params, "k", 12, 1, 40)
-            by = params.get("by", "lift")
-            if by not in ("together", "lift"):
-                raise ValueError("by must be 'together' or 'lift'.")
+            by = params.get("by", "confidence")
+            if by not in ("together", "lift", "confidence"):
+                raise ValueError("by must be 'together', 'lift' or 'confidence'.")
             partners = GraphAlgorithms(graph).recommend(centre, k, by, minimum)
             names = [centre] + [p["item"] for p in partners]
         for name in names:

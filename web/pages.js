@@ -114,7 +114,7 @@ export async function explore(box, arg) {
   const ranged = Boolean(state.start || state.end);
   if (ranged) box.appendChild(el("div", "Only baskets in this period are used. A shorter period has fewer baskets, so a pair rests on fewer purchases and chance plays a bigger part: keep the shared-baskets slider up.", "note"));
   const input = el("input"); input.setAttribute("list", "item-names"); input.value = state.item; input.style.width = "220px"; input.placeholder = "Type an item...";
-  const by = el("select"); [["lift", "Strongest link (lift)"], ["together", "Most often together"]].forEach(([v, t]) => { const o = el("option", t); o.value = v; by.appendChild(o); });
+  const by = el("select"); [["confidence", "Most likely bought with it (confidence)"], ["together", "Most often together"], ["lift", "Strongest link (lift)"]].forEach(([v, t]) => { const o = el("option", t); o.value = v; by.appendChild(o); });
   let k = 10, minimum = 8;
   const controls = el("div", "", "row");
   controls.appendChild(field("Item", input)); controls.appendChild(field("Rank partners by", by));
@@ -143,7 +143,7 @@ export async function explore(box, arg) {
       wrap.appendChild(el("div", `Baskets per month, ${info.monthly[0].month} to ${info.monthly[info.monthly.length - 1].month}`, "note")); line.appendChild(wrap);
       card.appendChild(line); head.appendChild(card); head.style.marginBottom = "18px";
 
-      const net = reveal(panel("Who it is bought with", "The item sits in the middle with its strongest partners around it: the shorter the line, the stronger the link. Click an item to move to it, or drag items around."), 1);
+      const net = reveal(panel("Who it is bought with", "The item sits in the middle with its top partners around it, ranked by the choice above: the shorter the line, the stronger the link. Click an item to move to it, or drag items around."), 1);
       if (graph.nodes.length === 1) net.appendChild(emptyState("search", `No partners found with at least ${minimum} shared baskets. Lower the slider.`));
       network(net, graph, { orbits: true, onNodeClick: (name) => { input.value = name; go(); } });
       const legend = el("div", "", "legend");

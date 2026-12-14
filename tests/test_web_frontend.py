@@ -121,6 +121,20 @@ class TestData(FrontendTestCase):
         _, confidence = self.get_json("/api/recommend?item=tea&min_together=1&by=confidence")
         self.assertEqual(default["direct"], confidence["direct"])
 
+    def test_recommend_and_network_accept_all_three_rankings_and_refuse_others(self):
+        for path in ("/api/recommend?item=tea&min_together=1", "/api/network?item=tea&min_together=1"):
+            for by in ("confidence", "together", "lift"):
+                status, _ = self.get_json(f"{path}&by={by}")
+                self.assertEqual(status, 200, f"{path} by={by}")
+            status, data = self.get_json(f"{path}&by=cheese")
+            self.assertEqual(status, 400, path)
+            self.assertIn("by must be", data["error"])
+
+    def test_network_ranks_by_confidence_unless_told_otherwise(self):
+        _, default = self.get_json("/api/network?item=tea&min_together=1")
+        _, confidence = self.get_json("/api/network?item=tea&min_together=1&by=confidence")
+        self.assertEqual(default, confidence)
+
     def test_an_item_can_be_looked_at_for_a_date_range(self):
         _, whole = self.get_json("/api/item?name=tea")
         _, january = self.get_json("/api/item?name=tea&start=2015-01-01&end=2015-01-10")
