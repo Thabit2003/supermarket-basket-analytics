@@ -150,3 +150,16 @@ class TestErrors(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTinyGraphs(unittest.TestCase):
+
+    def test_two_items_bought_together_are_fully_connected(self):
+        # One possible pair, and it exists, so the density is exactly 1.
+        graph = ItemGraph.from_baskets([["tea", "coffee"]])
+        self.assertEqual(graph.density(), 1.0)
+
+    def test_support_of_the_pair_in_a_single_basket_is_one(self):
+        # One basket in total, and it holds both items.
+        graph = ItemGraph.from_baskets([["tea", "coffee"]])
+        self.assertEqual(graph.support("tea", "coffee"), 1.0)
