@@ -183,6 +183,13 @@ class TestTwoHop(unittest.TestCase):
         self.assertNotIn("c", items)
         self.assertIn("d", items)    # d is two steps from b, via c
 
+    def test_a_direct_partner_reachable_in_two_steps_is_still_left_out(self):
+        # A triangle: x-y, y-z and x-z. z is a direct partner of x, but also two steps away
+        # through y. The chain above cannot test this, because there no partner is two steps away.
+        triangle = GraphAlgorithms(ItemGraph.from_baskets([["x", "y"], ["y", "z"], ["x", "z"], ["z", "w"]]))
+        items = [r["item"] for r in triangle.two_hop_recommendations("x", k=5, min_together=1)]
+        self.assertEqual(items, ["w"])
+
     def test_item_with_no_strong_partners_gives_nothing(self):
         self.assertEqual(self.alg.two_hop_recommendations("d", k=5, min_together=2), [])
 
